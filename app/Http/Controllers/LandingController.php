@@ -33,4 +33,14 @@ class LandingController extends Controller
             'user',
         ));
     }
+
+    public function Education()
+    {
+        return view('main_page.edukasi.edukasi');
+    }
+
+    public function AboutUs()
+    {       
+        return view('main_page.tentang.tentang');
+    }
 }

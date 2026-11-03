@@ -16,7 +16,12 @@ class OrderController extends Controller
     {
         $user = $request->user();
 
-        if ($user->isBuyer() && ! $user->hasEmissionCalculation()) {
+        $calculation = $user->emissionCalculations()
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
+
+        if (!$calculation) {
             return response()->json([
                 'message' => 'Anda belum memiliki kalkulasi emisi karbon.',
             ], 403);
@@ -31,7 +36,7 @@ class OrderController extends Controller
             'billing_address' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $orders = DB::transaction(function () use ($validated, $user) {
+        $orders = DB::transaction(function () use ($validated, $user, $calculation) {
             $baseTime = time();
             $created = collect();
 
@@ -52,6 +57,7 @@ class OrderController extends Controller
 
                 $created->push(Order::create([
                     'user_id' => $user->id,
+                    'emission_calculation_id' => $calculation->id,
                     'project_id' => $project->id,
                     'order_number' => 'ORDER-'.$baseTime.'-'.($index + 1).'-'.Str::upper(Str::random(4)),
                     'quantity' => $quantity,

@@ -62,7 +62,7 @@ class ProjectManagementController extends Controller
 
     public function destroy(Project $project): RedirectResponse
     {
-        if ($project->orders()->exists() || $project->transactions()->exists()) {
+        if ($project->orders()->exists()) {
             return redirect()->route('admin.projects.index')
                 ->with('error', 'Proyek yang sudah memiliki transaksi tidak dapat dihapus.');
         }

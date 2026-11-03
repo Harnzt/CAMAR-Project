@@ -35,21 +35,17 @@ Route::post('/logout',      [AuthController::class, 'logout'])->name('logout');
 // 2. PUBLIC PAGES
 // ========================================
 
-// Landing Page (Homepage)
+// Landing Page
 Route::get('/', [LandingController::class, 'index'])->name('home');
 
 // Calculator Page 
 Route::get('/kalkulator', [CalculatorController::class, 'show'])->name('calculator');
 
-// Education Page - Edukasi Carbon Offset
-Route::get('/edukasi', function () {
-    return view('main_page.edukasi.edukasi');
-})->name('edukasi');
+// Education Page 
+Route::get('/edukasi', [LandingController::class, 'Education'])->name('edukasi');
 
-// About Page - Tentang Kami
-Route::get('/tentang', function () {
-    return view('main_page.tentang.tentang');
-})->name('about');
+// About Page 
+Route::get('/tentang', [LandingController::class, 'AboutUs'])->name('about');
 
 // Projects Page
 Route::get('/proyek',           [ProjectController::class, 'index'])->name('projects.index');
@@ -74,6 +70,7 @@ Route::middleware('auth')->group(function () {
         }
         return app(BuyerDashboardController::class)->index();
     })->name('dashboard');
+    
     // DashboardsBuyer
     Route::get('/buyer/transactions', [BuyerDashboardController::class, 'transactions'])->middleware('role:buyer')->name('buyer.transactions');
     Route::get('/buyer/certificates/{order}', [BuyerDashboardController::class, 'certificate'])
@@ -100,7 +97,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/orders/midtrans/finish',       [OrderController::class, 'midtransFinish'])->name('orders.midtrans.finish');
     Route::get('/orders/midtrans/error',        [OrderController::class, 'midtransError'])->name('orders.midtrans.error');
     Route::get('/orders/midtrans/pending',      [OrderController::class, 'midtransPending'])->name('orders.midtrans.pending');
-    Route::post('/orders/midtrans/notification', [App\Http\Controllers\OrderController::class, 'midtransNotification']);
 
     });
 

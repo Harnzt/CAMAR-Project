@@ -96,7 +96,7 @@
         @isset($transaction)
         @php
             $qty      = $transaction->quantity;
-            $subtotal = $transaction->price_per_ton * $qty;
+            
             $tax      = $subtotal * 0.11;
             $total    = $subtotal + $tax;
         @endphp

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Models\Order;
+use app\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Auth;
@@ -44,9 +45,14 @@ class OrderController extends Controller
             ], 401);
         }
 
+        /** @var User $user */
         $user = Auth::user();
+        $calculation = $user->emissionCalculations()
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
 
-        if ($user->isBuyer() && !$user->hasEmissionCalculation()) {
+        if (!$calculation) {
             session()->flash(
                 'warning',
                 'Hitung emisi karbon Anda terlebih dahulu sebelum melakukan pembelian.'
@@ -91,6 +97,7 @@ class OrderController extends Controller
                     // 🔥 FIX: Menghapus 'order_code' agar tidak eror Unknown Column
                     $order = Order::create([
                         'user_id'        => Auth::id(),
+                        'emission_calculation_id' => $calculation->id,
                         'project_id'     => $project->id,
                         // order_number diisi format unik gabungan timestamp agar aman untuk Midtrans
                         'order_number'   => 'ORDER-' . $baseTime . '-' . ($index + 1) . '-' . Str::upper(Str::random(3)),
@@ -144,6 +151,7 @@ class OrderController extends Controller
                 // 🔥 FIX: Menghapus 'order_code' agar tidak eror Unknown Column
                 $order = Order::create([
                     'user_id'        => Auth::id(),
+                    'emission_calculation_id' => $calculation->id,
                     'project_id'     => $project->id,
                     'order_number'   => 'ORDER-' . time() . '-' . Str::upper(Str::random(4)),
                     'quantity'       => $quantity,
@@ -221,6 +229,7 @@ class OrderController extends Controller
         // Generate Midtrans Snap Token secara dinamis menggunakan gabungan ID order
         $snapToken = null;
         try {
+            /** @var User $user */
             $user = Auth::user();
             // Gunakan order_number dari item pertama sebagai referensi pengenal utama di dashboard Midtrans
             $midtransOrderId = $orders->first()->order_number;

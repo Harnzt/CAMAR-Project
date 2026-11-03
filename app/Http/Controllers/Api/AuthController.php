@@ -115,12 +115,6 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if ($user->isSeller()) {
-            return response()->json([
-                'message' => 'Akun seller tidak lagi dapat digunakan untuk login. Silakan hubungi admin.',
-            ], 403);
-        }
-
         $token = $user->createToken(
             $validated['device_name'] ?? 'camar-mobile',
             ["role:{$user->role}"],

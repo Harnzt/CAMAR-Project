@@ -184,16 +184,6 @@ class AuthController extends Controller
                 ])->onlyInput('email');
             }
 
-            if (Auth::user()->isSeller()) {
-                Auth::logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-
-                return back()->withErrors([
-                    'loginError' => 'Akun seller tidak lagi dapat digunakan untuk login. Silakan hubungi admin.',
-                ])->onlyInput('email');
-            }
-
             if (Auth::user()->isAdministrator()) {
                 $loginLog = AdminLoginLog::create([
                     'admin_id' => Auth::id(),

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Order;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EmissionCalculation extends Model
 {
@@ -44,24 +46,29 @@ class EmissionCalculation extends Model
         return $this->belongsTo(User::class);
     }
 
-    // Relasi ke transaksi
-    public function transactions()
+    public function orders()
     {
-        return $this->hasMany(Transaction::class, 'emission_calculation_id');
+        return $this->hasMany(Order::class, 'emission_calculation_id');
     }
 
-    // Berapa kg yang sudah di-offset dari kalkulasi ini
+    // Total karbon yang sudah di-offset dari kalkulasi ini
     public function getOffsetKgAttribute(): float
     {
-        return (float) $this->transactions()
+        return (float) $this->orders()
             ->whereIn('status', ['verified', 'completed'])
-            ->sum('offset_ton') * 1000;
+            ->sum('quantity') * 1000;
     }
 
     // Persentase offset (0-100)
     public function getOffsetPercentageAttribute(): float
     {
-        if ($this->total_kg <= 0) return 0;
-        return min(100, round(($this->offset_kg / $this->total_kg) * 100, 1));
+        if ($this->total_kg <= 0) {
+            return 0;
+        }
+
+        return min(
+            100,
+            round(($this->offset_kg / $this->total_kg) * 100, 1)
+        );
     }
 }

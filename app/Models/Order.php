@@ -3,11 +3,14 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmissionCalculation;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Order extends Model
 {
     protected $fillable = [
         'user_id',
+        'emission_calculation_id',
         'project_id',
         'order_number',
         'quantity',
@@ -24,10 +27,8 @@ class Order extends Model
         'admin_notes',
         'certificate_number',
         'certificate_issued_at',
-        'certificate_issued_by',
-        'transaction_id', 
+        'certificate_issued_by',    
         'order_code', 
-        'payment_status', 
         'total_amount'
     ];
 
@@ -99,5 +100,10 @@ class Order extends Model
             'refunded' => '#6b7280',
             default => '#6b7280',
         };
+    }
+
+    public function emissionCalculation()
+    {
+        return $this->belongsTo(EmissionCalculation::class, 'emission_calculation_id');
     }
 }

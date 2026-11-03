@@ -26,9 +26,14 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('emission_calculations', function (Blueprint $table) {
-            $table->json('scope_details')->nullable()->after('scope3_kg');
+            if (! Schema::hasColumn('emission_calculations', 'scope_details')) {
+                $table->json('scope_details')->nullable()->after('scope3_kg');
+            }
+
             foreach (self::CATEGORY_COLUMNS as $column) {
-                $table->decimal($column, 15, 4)->default(0);
+                if (! Schema::hasColumn('emission_calculations', $column)) {
+                    $table->decimal($column, 15, 4)->default(0);
+                }
             }
         });
 
