@@ -136,16 +136,10 @@ class User extends Authenticatable
         return $this->account_category === 'personal';
     }
 
-    public function getCartCount()
-    {
-        return \App\Models\CartItem::where('user_id', $this->id)->count();
-    }
-
     public function getRoleLabelAttribute(): string
     {
         return match ($this->role) {
             'buyer' => 'Buyer',
-            'seller' => 'Seller',
             'auditor' => 'Auditor Pemerintah',
             'admin' => 'Admin',
             'super_admin' => 'Super Admin',

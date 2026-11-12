@@ -2,7 +2,10 @@
 
 use App\Models\User;
 use App\Services\ChatbotInformationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
 
 function informationBuyer(string $accountCategory = 'personal'): User
 {
@@ -229,4 +232,40 @@ test('Rasa purchase disclosure request is completed with checkout information', 
         ->assertJsonPath('data.0.custom.type', 'purchase_disclosure_result')
         ->assertJsonPath('data.0.custom.purchase_disclosure.tax', 28050)
         ->assertJsonPath('data.0.custom.purchase_disclosure.estimated_total', 283050);
+});
+
+test('guest emission explanation uses the temporary session estimate', function () {
+    config(['services.rasa.webhook_url' => 'http://rasa.test/webhooks/rest/webhook']);
+    Http::fake([
+        'http://rasa.test/*' => Http::response([[
+            'custom' => ['type' => 'emission_explanation_request'],
+        ]]),
+    ]);
+
+    $this->withSession(['guest_emission_result' => [
+        'total_kg' => 1500,
+        'scope1_kg' => 100,
+        'scope2_kg' => 1200,
+        'scope3_kg' => 200,
+    ]])->postJson('/chatbot/send', ['message' => 'jelaskan hasil emisi saya'])
+        ->assertOk()
+        ->assertJsonPath('data.0.custom.type', 'emission_explanation_result')
+        ->assertJsonPath('data.0.custom.calculation_id', 'guest_session')
+        ->assertJsonPath('data.0.custom.total_kg', 1500)
+        ->assertJsonPath('data.0.custom.dominant_scope', 'scope2');
+});
+
+test('general simulation questions are forwarded to Rasa', function () {
+    config(['services.rasa.webhook_url' => 'http://rasa.test/webhooks/rest/webhook']);
+    Http::fake([
+        'http://rasa.test/*' => Http::response([[
+            'text' => 'Simulasi karbon adalah perkiraan sebelum membeli kredit.',
+        ]]),
+    ]);
+
+    $this->postJson('/chatbot/send', ['message' => 'apa itu simulasi karbon'])
+        ->assertOk()
+        ->assertJsonPath('data.0.text', 'Simulasi karbon adalah perkiraan sebelum membeli kredit.');
+
+    Http::assertSentCount(1);
 });

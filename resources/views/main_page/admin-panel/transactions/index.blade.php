@@ -13,9 +13,8 @@
             'completed' => 'Sertifikat Terbit',
             'cancelled' => 'Dibatalkan',
             'refunded' => 'Dikembalikan',
+            'failed' => 'Gagal',
         ];
-        $canManageTransactions = Auth::user()->hasPermission('transactions.manage');
-        $canIssueCertificates = Auth::user()->hasPermission('certificates.issue');
     @endphp
 
     <form method="GET" class="filter-bar">
@@ -34,7 +33,7 @@
             <thead>
                 <tr>
                     <th>Order & Tanggal</th>
-                    <th>Proyek & Penjual</th>
+                    <th>Proyek</th>
                     <th>Pembeli</th>
                     <th>Detail & Total</th>
                     <th>Status Aktual</th>
@@ -75,30 +74,13 @@
                         </td>
                         <td>
                             @php
-                                $statusOptions = [$order->status => $statusLabels[$order->status] ?? ucfirst($order->status)];
+                                $statusOptions = [];
 
-                                if ($canManageTransactions) {
-                                    foreach (['pending', 'paid', 'cancelled', 'refunded'] as $status) {
-                                        $statusOptions[$status] = $statusLabels[$status];
-                                    }
+                                foreach ($order->allowed_statuses ?? [$order->status] as $status) {
+                                    $statusOptions[$status] = $statusLabels[$status] ?? ucfirst($status);
                                 }
 
-                                if ($canIssueCertificates) {
-                                    if (in_array($order->status, ['paid', 'verified'], true)) {
-                                        $statusOptions['verified'] = $statusLabels['verified'];
-                                    }
-
-                                    if ($order->status === 'verified') {
-                                        $statusOptions['completed'] = $statusLabels['completed'];
-                                    }
-
-                                    if ($order->status === 'completed') {
-                                        $statusOptions['completed'] = $statusLabels['completed'];
-                                    }
-                                }
-
-                                $canSubmit = $canManageTransactions
-                                    || ($canIssueCertificates && in_array($order->status, ['paid', 'verified'], true));
+                                $canSubmit = count($statusOptions) > 1;
                             @endphp
 
                             @if($canSubmit)

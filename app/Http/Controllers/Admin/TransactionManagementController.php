@@ -3,21 +3,41 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateTransactionStatusRequest;
 use App\Models\Order;
 use App\Services\AdminAuditService;
+use App\Services\OrderStockService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class TransactionManagementController extends Controller
 {
-    public function __construct(private readonly AdminAuditService $audit)
-    {
-    }
+    private const TRANSITIONS = [
+        'pending' => ['paid', 'cancelled'],
+        'paid' => ['verified', 'cancelled', 'refunded'],
+        'verified' => ['completed', 'cancelled', 'refunded'],
+        'completed' => ['cancelled', 'refunded'],
+        'cancelled' => [],
+        'refunded' => [],
+        'failed' => [],
+    ];
+
+    private const MANAGED_TRANSITIONS = ['paid', 'cancelled', 'refunded'];
+
+    private const CERTIFICATE_TRANSITIONS = ['verified', 'completed'];
+
+    private const REVERSAL_STATUSES = ['cancelled', 'refunded'];
+
+    public function __construct(
+        private readonly AdminAuditService $audit,
+        private readonly OrderStockService $stock,
+    ) {}
 
     public function index(Request $request)
     {
-        $query = Order::with(['user', 'project.seller', 'statusUpdater', 'certificateIssuer']);
+        $query = Order::with(['user', 'project', 'statusUpdater', 'certificateIssuer']);
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -32,61 +52,37 @@ class TransactionManagementController extends Controller
         }
 
         $orders = $query->latest()->paginate(15)->withQueryString();
+        $user = $request->user();
+
+        $orders->getCollection()->transform(function (Order $order) use ($user) {
+            $order->allowed_statuses = $this->allowedStatuses($order, $user);
+
+            return $order;
+        });
 
         return view('main_page.admin-panel.transactions.index', compact('orders'));
     }
 
-    public function update(Request $request, Order $order)
+    public function update(UpdateTransactionStatusRequest $request, Order $order)
     {
+        $this->authorize('updateStatus', $order);
+
         $user = $request->user();
-        $canManageTransactions = $user?->hasPermission('transactions.manage') ?? false;
-        $canIssueCertificates = $user?->hasPermission('certificates.issue') ?? false;
+        $validated = $request->validated();
 
-        $validated = $request->validate([
-            'status' => [
-                'required',
-                Rule::in(['pending', 'paid', 'verified', 'completed', 'cancelled', 'refunded']),
-            ],
-            'admin_notes' => ['nullable', 'string', 'max:3000'],
-        ]);
+        $newStatus = $validated['status'];
 
-        if (! $canManageTransactions && ! $canIssueCertificates) {
-            abort(403, 'Anda tidak memiliki izin untuk memperbarui transaksi.');
+        if ($newStatus === $order->status) {
+            return back()->with('success', 'Tidak ada perubahan status.');
         }
 
-        if (! $canManageTransactions && ! in_array($validated['status'], ['verified', 'completed'], true)) {
+        if (! in_array($newStatus, $this->allowedStatuses($order, $user), true)) {
             return back()->withErrors([
-                'status' => 'Auditor hanya dapat memverifikasi transaksi dan menerbitkan sertifikat.',
+                'status' => 'Transisi status ini tidak diizinkan.',
             ]);
         }
 
-        if (in_array($validated['status'], ['verified', 'completed'], true) && ! $canIssueCertificates) {
-            return back()->withErrors([
-                'status' => 'Penerbitan sertifikat harus dilakukan oleh Auditor Pemerintah.',
-            ]);
-        }
-
-        if ($validated['status'] === 'verified' && $order->status !== 'paid') {
-            return back()->withErrors([
-                'status' => 'Transaksi hanya dapat diverifikasi setelah pembayaran berhasil.',
-            ]);
-        }
-
-        if ($validated['status'] === 'completed' && $order->status !== 'verified') {
-            return back()->withErrors([
-                'status' => 'Sertifikat hanya dapat diterbitkan setelah transaksi berstatus verified.',
-            ]);
-        }
-
-        if (in_array($validated['status'], ['verified', 'completed'], true)) {
-            if (! $order->project || $order->project->verification_status !== 'approved') {
-                return back()->withErrors([
-                    'status' => 'Proyek harus berstatus approved sebelum sertifikat dapat diproses.',
-                ]);
-            }
-        }
-
-        if (in_array($validated['status'], ['cancelled', 'refunded'], true)
+        if (in_array($newStatus, self::REVERSAL_STATUSES, true)
             && blank($validated['admin_notes'])) {
             return back()->withErrors(['admin_notes' => 'Catatan wajib diisi untuk pembatalan atau pengembalian dana.']);
         }
@@ -101,26 +97,52 @@ class TransactionManagementController extends Controller
             'certificate_issued_by',
         ]);
 
-        $updates = [
-            'status' => $validated['status'],
-            'status_updated_by' => auth()->id(),
-            'status_updated_at' => now(),
-            'admin_notes' => $validated['admin_notes'],
-        ];
+        DB::transaction(function () use ($order, $newStatus, $validated, $user): void {
+            /** @var Order $lockedOrder */
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
 
-        if ($validated['status'] === 'completed') {
-            $updates['certificate_number'] = $order->certificate_number ?: $this->generateCertificateNumber($order);
-            $updates['certificate_issued_at'] = $order->certificate_issued_at ?: now();
-            $updates['certificate_issued_by'] = auth()->id();
-        }
+            if ($lockedOrder->status !== $order->status) {
+                throw ValidationException::withMessages([
+                    'status' => 'Status transaksi sudah berubah. Muat ulang halaman.',
+                ]);
+            }
 
-        $order->update($updates);
+            if ($lockedOrder->status === 'pending' && $newStatus === 'paid') {
+                if (! $this->stock->decrement($lockedOrder)) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Stok proyek tidak mencukupi untuk menandai transaksi sebagai paid.',
+                    ]);
+                }
+            }
+
+            if (in_array($lockedOrder->status, ['paid', 'verified', 'completed'], true)
+                && in_array($newStatus, self::REVERSAL_STATUSES, true)) {
+                $this->stock->restore($lockedOrder);
+            }
+
+            $updates = [
+                'status' => $newStatus,
+                'status_updated_by' => $user->id,
+                'status_updated_at' => now(),
+                'admin_notes' => $validated['admin_notes'] ?? null,
+            ];
+
+            if ($newStatus === 'completed') {
+                $updates['certificate_number'] = $lockedOrder->certificate_number ?: $this->generateCertificateNumber($lockedOrder);
+                $updates['certificate_issued_at'] = $lockedOrder->certificate_issued_at ?: now();
+                $updates['certificate_issued_by'] = $user->id;
+            }
+
+            $lockedOrder->update($updates);
+        });
+
+        $order->refresh();
 
         $this->audit->log(
-            $validated['status'] === 'completed' ? 'certificate.issued' : 'order.status.updated',
-            $validated['status'] === 'completed'
+            $newStatus === 'completed' ? 'certificate.issued' : 'order.status.updated',
+            $newStatus === 'completed'
                 ? "Sertifikat {$order->certificate_number} diterbitkan untuk transaksi {$order->order_number}."
-                : "Status transaksi {$order->order_number} diubah menjadi {$validated['status']}.",
+                : "Status transaksi {$order->order_number} diubah menjadi {$newStatus}.",
             $order,
             $old,
             $order->only(array_keys($old))
@@ -128,16 +150,40 @@ class TransactionManagementController extends Controller
 
         return back()->with(
             'success',
-            $validated['status'] === 'completed'
+            $newStatus === 'completed'
                 ? 'Sertifikat berhasil diterbitkan untuk transaksi ini.'
                 : 'Status transaksi berhasil diperbarui.'
         );
     }
 
+    /**
+     * @return list<string>
+     */
+    private function allowedStatuses(Order $order, $user): array
+    {
+        $allowed = [$order->status];
+        $transitions = self::TRANSITIONS[$order->status] ?? [];
+
+        $canManageTransactions = $user?->hasPermission('transactions.manage') ?? false;
+        $canIssueCertificates = $user?->hasPermission('certificates.issue') ?? false;
+
+        foreach ($transitions as $status) {
+            if (in_array($status, self::MANAGED_TRANSITIONS, true) && $canManageTransactions) {
+                $allowed[] = $status;
+            }
+
+            if (in_array($status, self::CERTIFICATE_TRANSITIONS, true) && $canIssueCertificates) {
+                $allowed[] = $status;
+            }
+        }
+
+        return array_values(array_unique($allowed));
+    }
+
     private function generateCertificateNumber(Order $order): string
     {
         do {
-            $number = 'CAMAR-CERT-' . now()->format('Ymd') . '-' . Str::upper(Str::random(6));
+            $number = 'CAMAR-CERT-'.now()->format('Ymd').'-'.Str::upper(Str::random(6));
         } while (Order::where('certificate_number', $number)->whereKeyNot($order->id)->exists());
 
         return $number;

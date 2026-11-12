@@ -13,7 +13,14 @@
         <div class="form-grid">
             <label>Nama proyek<input name="name" value="{{ old('name', $project->name) }}" required maxlength="255"></label>
             <label>Nama pengembang / perusahaan<input name="company_name" value="{{ old('company_name', $project->company_name) }}" required maxlength="255"></label>
-            <label>Kategori<input name="category" value="{{ old('category', $project->category) }}" required maxlength="100" placeholder="Reforestasi, energi bersih, dll."></label>
+            <label>Kategori
+                <select name="category" required>
+                    <option value="">Pilih kategori</option>
+                    @foreach(\App\Models\Project::CATEGORIES as $category)
+                        <option value="{{ $category }}" @selected(old('category', $project->category) === $category)>{{ $category }}</option>
+                    @endforeach
+                </select>
+            </label>
             <label>Lokasi<input name="location" value="{{ old('location', $project->location) }}" required maxlength="255"></label>
             <label>Standar sertifikasi<input name="standard" value="{{ old('standard', $project->standard) }}" maxlength="255"></label>
             <label>Durasi (bulan)<input type="number" name="duration_months" value="{{ old('duration_months', $project->duration_months ?? 12) }}" min="1" required></label>
@@ -37,7 +44,7 @@
 <style>
     .project-form .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .project-form label { display:flex; flex-direction:column; gap:7px; font-weight:700; color:#344054; }
-    .project-form input,.project-form textarea { width:100%; padding:11px 12px; border:1px solid #d0d5dd; border-radius:8px; font:inherit; }
+    .project-form input,.project-form textarea,.project-form select { width:100%; padding:11px 12px; border:1px solid #d0d5dd; border-radius:8px; font:inherit; }
     .project-form .form-wide { grid-column:1/-1; }
     .project-form .form-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:20px; }
     @media(max-width:700px) { .project-form .form-grid { grid-template-columns:1fr; } .project-form .form-wide { grid-column:auto; } }

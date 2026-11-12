@@ -3,19 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\IndexProjectRequest;
 use App\Http\Resources\ProjectResource;
+use App\Models\EmissionCalculation;
 use App\Models\Project;
+use App\Services\ProjectRecommendationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ProjectController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(IndexProjectRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'category' => ['nullable', 'string', 'max:100'],
-            'search' => ['nullable', 'string', 'max:100'],
-        ]);
+        $validated = $request->validated();
 
         $projects = Project::query()
             ->approved()
@@ -50,10 +50,10 @@ class ProjectController extends Controller
         );
     }
 
-    public function recommendations(Request $request, \App\Services\ProjectRecommendationService $recommendationService): JsonResponse
+    public function recommendations(Request $request, ProjectRecommendationService $recommendationService): JsonResponse
     {
         $user = $request->user();
-        $emission = \App\Models\EmissionCalculation::query()
+        $emission = EmissionCalculation::query()
             ->where('user_id', $user->id)
             ->latest()
             ->first();

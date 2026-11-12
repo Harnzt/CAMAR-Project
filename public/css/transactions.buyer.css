@@ -23,9 +23,11 @@
 .status-badge-payment.paid      { background: #d1fae5; color: #065f46; }
 .status-badge-payment.verified  { background: #e0e7ff; color: #4338ca; }
 .status-badge-payment.completed { background: #dbeafe; color: #1e40af; }
+.status-badge-payment.cancelled { background: #fee2e2; color: #b91c1c; }
+.status-badge-payment.refunded  { background: #f1f5f9; color: #475569; }
 .status-badge-payment.failed    { background: #fee2e2; color: #b91c1c; }
 
-/* Badges Status Durasi Operasional Proyek */
+/* Badges Status Operasional Proyek (mengikuti status order) */
 .project-badge-status {
     display: inline-block;
     padding: 0.25rem 0.65rem;
@@ -33,16 +35,14 @@
     font-size: 0.75rem;
     font-weight: 600;
 }
-.project-badge-status.running   { background: #e0f2fe; color: #0369a1; } /* Masih Berjalan */
-.project-badge-status.completed { background: #f1f5f9; color: #475569; } /* Selesai */
-.project-badge-status.expiring  { background: #fff1f2; color: #e11d48; border: 1px solid #fecdd3; animation: pulseTrx 1.5s infinite; } /* Expired <= 3 Hari */
+.project-badge-status.pending   { background: #fef3c7; color: #d97706; }
+.project-badge-status.running   { background: #e0f2fe; color: #0369a1; }
+.project-badge-status.verified  { background: #e0e7ff; color: #4338ca; }
+.project-badge-status.completed { background: #f1f5f9; color: #475569; }
+.project-badge-status.cancelled { background: #fee2e2; color: #b91c1c; }
+.project-badge-status.refunded  { background: #f1f5f9; color: #475569; }
+.project-badge-status.failed    { background: #fee2e2; color: #b91c1c; }
 .project-badge-status.deleted   { background: #f1f5f9; color: #94a3b8; }
-
-@keyframes pulseTrx {
-    0% { opacity: 1; }
-    50% { opacity: 0.6; }
-    100% { opacity: 1; }
-}
 
 .btn-open-detail:hover {
     background: var(--color-green) !important;

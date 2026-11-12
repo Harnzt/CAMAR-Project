@@ -3,8 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use App\Models\EmissionCalculation;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Order extends Model
 {
@@ -27,9 +25,7 @@ class Order extends Model
         'admin_notes',
         'certificate_number',
         'certificate_issued_at',
-        'certificate_issued_by',    
-        'order_code', 
-        'total_amount'
+        'certificate_issued_by',
     ];
 
     protected $casts = [
@@ -72,7 +68,7 @@ class Order extends Model
 
     public function getFormattedTotalAttribute(): string
     {
-        return 'Rp ' . number_format((float) $this->total_price, 0, ',', '.');
+        return 'Rp '.number_format((float) $this->total_price, 0, ',', '.');
     }
 
     public function getStatusLabelAttribute(): string

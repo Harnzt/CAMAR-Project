@@ -1,54 +1,33 @@
 <?php
 
 namespace App\Http\Controllers;
-use Illuminate\Http\Request;
-use App\Models\EmissionCalculation;
-use App\Models\Project;
-use App\Models\Order; 
-use Illuminate\Support\Facades\Auth;
-use Carbon\Carbon;
+
+use App\Models\Order;
+use App\Services\BuyerDashboardService;
 use App\Services\ProjectRecommendationService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class BuyerDashboardController extends Controller
 {
     public function __construct(
-        private readonly ProjectRecommendationService $recommendationService
-    ) {
-    }
+        private readonly ProjectRecommendationService $recommendationService,
+        private readonly BuyerDashboardService $dashboard,
+    ) {}
 
     public function index()
     {
         $user = Auth::user();
 
-        // ── Kalkulasi Emisi Terakhir ──────────────────────
-        $emission = EmissionCalculation::where('user_id', $user->id)
-                    ->latest()
-                    ->first();  
+        $summary = $this->dashboard->summary($user);
 
-        // ── Total yang sudah di-offset (Menggunakan Model Order & field quantity) ──
-        $totalOffsetTon = Order::where('user_id', $user->id)
-            ->whereIn('status', ['paid', 'verified', 'completed'])
-            ->sum('quantity'); // Kolom pengganti offset_ton
-
-        $totalOffsetKg = $totalOffsetTon * 1000;
-
-        // ── Persentase Offset ─────────────────────────────────
-        $offsetPercentage = 0;
-        if ($emission && $emission->total_kg > 0) {
-            $offsetPercentage = min(100, ($totalOffsetKg / $emission->total_kg) * 100);
-        }
-
-        // ── Ekuivalen Pohon ───────────────────────────────────
-        $treeEquivalent = $emission
-            ? (int) ceil($emission->total_kg / 21.77)
-            : 0;
-
-        // ── Statistik Transaksi (Menggunakan Model Order) ────────────────────────
-        $totalTransactions = Order::where('user_id', $user->id)->count();
-        
-        $totalSpent = Order::where('user_id', $user->id)
-            ->whereIn('status', ['paid', 'verified', 'completed'])
-            ->sum('total_price');
+        $emission = $summary['emission'];
+        $totalOffsetTon = $summary['total_offset_ton'];
+        $totalOffsetKg = $summary['total_offset_kg'];
+        $offsetPercentage = $summary['offset_percentage'];
+        $treeEquivalent = $summary['tree_equivalent'];
+        $totalTransactions = $summary['total_transactions'];
+        $totalSpent = $summary['total_spent'];
 
         // ── Riwayat Transaksi / Order (5 terbaru) ─────────────────────
         // Variabel sengaja dialias tetap bernama $transactions agar file Blade lama kamu tidak perlu diubah
@@ -88,110 +67,60 @@ class BuyerDashboardController extends Controller
     {
         $user = Auth::user();
 
-        // 1. Query dasar ambil Order milik buyer dengan relasi proyek
         $query = Order::where('user_id', $user->id)->with('project');
 
-        // Filter status transaksi (bawaan pencarian)
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('id', 'LIKE', "%{$search}%")
-                ->orWhereHas('project', function($pq) use ($search) {
-                    $pq->where('name', 'LIKE', "%{$search}%");
-                });
+            $search = trim((string) $request->search);
+
+            $query->where(function ($q) use ($search) {
+                $q->where('order_number', 'LIKE', "%{$search}%")
+                    ->orWhereHas('project', function ($projectQuery) use ($search) {
+                        $projectQuery->where('name', 'LIKE', "%{$search}%");
+                    });
             });
         }
 
-        // Ambil data untuk tabel dengan paginasi
-        $orders = $query->orderBy('created_at', 'desc')->paginate(10);
+        $orders = $query->latest()->paginate(10)->withQueryString();
 
-        // 2. Inisialisasi counter agregat proyek untuk Summary Cards atas
-        $projectRunningCount = 0;
-        $projectCompletedCount = 0;
-        $projectExpiringCount = 0;
-
-        // Ambil semua order sukses milik buyer untuk menghitung status keseluruhan proyeknya
-        $allUserOrders = Order::where('user_id', $user->id)
-            ->whereIn('status', ['paid', 'verified', 'completed'])
-            ->with('project')
-            ->get();
-
-        foreach ($allUserOrders as $ord) {
-            if ($ord->project) {
-                $startDate = Carbon::parse($ord->project->created_at);
-                $durationMonths = (int) ($ord->project->duration_months ?? 12);
-                $endDate = $startDate->copy()->addMonths($durationMonths);
-                $now = Carbon::now();
-
-                if ($now->greaterThan($endDate)) {
-                    $projectCompletedCount++;
-                } else {
-                    $daysRemaining = (int) $now->diffInDays($endDate, false);
-                    if ($daysRemaining >= 0 && $daysRemaining <= 3) {
-                        $projectExpiringCount++;
-                    } else {
-                        $projectRunningCount++;
-                    }
-                }
-            }
-        }
-
-        // 3. Map status tekstual untuk data tabel (Paginasi)
-        $orders->getCollection()->transform(function ($order) {
-            if (!$order->project) {
+        $orders->getCollection()->transform(function (Order $order): Order {
+            if (! $order->project) {
                 $order->project_status_label = 'Proyek Terhapus';
                 $order->project_status_class = 'deleted';
+
                 return $order;
             }
 
-            $startDate = Carbon::parse($order->project->created_at);
-            $durationMonths = (int) ($order->project->duration_months ?? 12);
-            $endDate = $startDate->copy()->addMonths($durationMonths);
-            $now = Carbon::now();
+            [$label, $class] = match ($order->status) {
+                'pending' => ['Menunggu Pembayaran', 'pending'],
+                'paid' => ['Masih Berjalan', 'running'],
+                'verified' => ['Diverifikasi', 'verified'],
+                'completed' => ['Selesai', 'completed'],
+                'cancelled' => ['Dibatalkan', 'cancelled'],
+                'refunded' => ['Dikembalikan', 'refunded'],
+                'failed' => ['Gagal', 'failed'],
+                default => [ucfirst((string) $order->status), 'pending'],
+            };
 
-            if ($now->greaterThan($endDate)) {
-                $order->project_status_label = 'Selesai';
-                $order->project_status_class = 'completed';
-            } else {
-                $daysRemaining = (int) $now->diffInDays($endDate, false);
-                if ($daysRemaining >= 0 && $daysRemaining <= 3) {
-                    $order->project_status_label = "Expired dlm {$daysRemaining} Hari";
-                    $order->project_status_class = 'expiring';
-                } else {
-                    $order->project_status_label = 'Masih Berjalan';
-                    $order->project_status_class = 'running';
-                }
-            }
+            $order->project_status_label = $label;
+            $order->project_status_class = $class;
 
-            $order->project_end_date = $endDate->format('d M Y');
             return $order;
         });
 
-        // 4. Bungkus statistik ringkasan akhir untuk dilempar ke Blade
-        $stats = [
-            'total_transactions' => Order::where('user_id', $user->id)->count(),
-            'total_offset_ton'   => Order::where('user_id', $user->id)->whereIn('status', ['paid', 'verified', 'completed'])->sum('quantity'),
-            'total_spent'        => Order::where('user_id', $user->id)->whereIn('status', ['paid', 'verified', 'completed'])->sum('total_price'),
-            
-            // Counter Project Masuk ke Stats Global
-            'proj_running'       => $projectRunningCount,
-            'proj_completed'     => $projectCompletedCount,
-            'proj_expiring'      => $projectExpiringCount,
-        ];
+        $stats = $this->dashboard->transactionStats($user);
 
         return view('main_page.dashboard-buyer.transactions', compact('orders', 'stats'));
     }
 
     public function certificate(Order $order)
     {
-        abort_unless($order->user_id === Auth::id(), 403);
-        abort_unless($order->status === 'completed' && filled($order->certificate_number), 404);
+        $this->authorize('viewCertificate', $order);
 
-        $order->load(['project.seller', 'certificateIssuer', 'user']);
+        $order->load(['project', 'certificateIssuer', 'user']);
 
         return view('main_page.dashboard-buyer.certificate', compact('order'));
     }

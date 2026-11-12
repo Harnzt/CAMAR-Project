@@ -39,10 +39,10 @@
                 </a>
             @endif
 
-            @if(Auth::user()->hasPermission('admins.manage'))
-                <div class="admin-nav-label">{{ Auth::user()->isSuperAdmin() ? 'Super Admin' : 'Admin' }}</div>
+            @if(Auth::user()->isSuperAdmin())
+                <div class="admin-nav-label">Super Admin</div>
                 <a href="{{ route('admin.admins.index') }}" class="{{ request()->routeIs('admin.admins.*') ? 'active' : '' }}">
-                    <i class="fas fa-user-shield"></i><span>{{ Auth::user()->isSuperAdmin() ? 'Kelola Admin' : 'Kelola Auditor' }}</span>
+                    <i class="fas fa-user-shield"></i><span>Kelola Admin &amp; Auditor</span>
                 </a>
             @endif
             @if(Auth::user()->hasPermission('permissions.manage'))

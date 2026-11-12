@@ -2,49 +2,33 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Project;
+use App\Http\Requests\Order\ConfirmOrderRequest;
+use App\Http\Requests\Order\StoreOrderRequest;
 use App\Models\Order;
-use app\Models\User;
+use App\Models\User;
+use App\Services\OrderService;
+use App\Services\OrderStockService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class OrderController extends Controller
 {
-    /* ═══════════════════════════════════════════════════════════
-     |  CHECKOUT (Buy Now — Single project langsung dari halaman detail)
-     ═══════════════════════════════════════════════════════════ */
-    public function checkout(Request $request)
-    {
-        $request->validate([
-            'project_id' => 'required|exists:projects,id',
-            'quantity'   => 'required|integer|min:1',
-        ]);
+    private const SUCCESSFUL_STATUSES = ['paid', 'verified', 'completed'];
 
-        $project  = Project::approved()->findOrFail($request->project_id);
-        $quantity = (int) $request->quantity;
-        $subtotal = $quantity * $project->price_per_ton;
-        $tax      = $subtotal * 0.11;
-        $total    = $subtotal + $tax;
-
-        return view('main_page.projects.orders', compact(
-            'project', 'quantity', 'subtotal', 'tax', 'total'
-        ));
-    }
+    public function __construct(
+        private readonly OrderStockService $stock,
+        private readonly OrderService $orders,
+    ) {}
 
     /* ═══════════════════════════════════════════════════════════
-     |  STORE — Dipanggil via AJAX (Bisa menangani Keranjang Belanja & Buy Now)
+     |  STORE — Membuat order dan langsung menandainya paid
+     |  (mode prototipe: pembayaran disimulasikan)
      ═══════════════════════════════════════════════════════════ */
-    public function store(Request $request)
+    public function store(StoreOrderRequest $request)
     {
-        if (!Auth::check()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Silakan login terlebih dahulu.',
-            ], 401);
-        }
-
         /** @var User $user */
         $user = Auth::user();
         $calculation = $user->emissionCalculations()
@@ -52,140 +36,55 @@ class OrderController extends Controller
             ->latest('id')
             ->first();
 
-        if (!$calculation) {
-            session()->flash(
-                'warning',
-                'Hitung emisi karbon Anda terlebih dahulu sebelum melakukan pembelian.'
-            );
+        $checkoutFromCart = $request->has('items') && is_array($request->input('items'));
 
-            return response()->json([
-                'success'      => false,
-                'message'      => 'Anda belum memiliki kalkulasi emisi karbon.',
-                'redirect_url' => route('calculator'),
-            ], 403);
+        if ($checkoutFromCart) {
+            $items = $request->validated('items');
+        } else {
+            $validated = $request->validated();
+
+            $items = [[
+                'project_id' => $validated['proj_id'],
+                'quantity' => $validated['qty_val'],
+            ]];
         }
 
-        $orderIds = [];
-
-        DB::beginTransaction();
         try {
-            // ── ALUR A: CHECKOUT DARI KERANJANG BELANJA (ARRAY ITEMS) ──
-            if ($request->has('items') && is_array($request->items)) {
-                $request->validate([
-                    'items'              => 'required|array|min:1',
-                    'items.*.project_id' => 'required|exists:projects,id',
-                    'items.*.quantity'   => 'required|integer|min:1',
-                ]);
-
-                $baseTime = time();
-
-                foreach ($request->items as $index => $item) {
-                    $project  = Project::approved()->findOrFail($item['project_id']);
-                    $quantity = (int) $item['quantity'];
-                    $subtotal = $quantity * $project->price_per_ton;
-                    $tax      = round($subtotal * 0.11);
-                    $total    = $subtotal + $tax;
-
-                    if ($project->stock_available !== null && $quantity > $project->stock_available) {
-                        DB::rollBack();
-                        return response()->json([
-                            'success' => false,
-                            'message' => "Stok proyek \"{$project->name}\" tidak mencukupi.",
-                        ], 422);
-                    }
-
-                    // 🔥 FIX: Menghapus 'order_code' agar tidak eror Unknown Column
-                    $order = Order::create([
-                        'user_id'        => Auth::id(),
-                        'emission_calculation_id' => $calculation->id,
-                        'project_id'     => $project->id,
-                        // order_number diisi format unik gabungan timestamp agar aman untuk Midtrans
-                        'order_number'   => 'ORDER-' . $baseTime . '-' . ($index + 1) . '-' . Str::upper(Str::random(3)),
-                        'quantity'       => $quantity,
-                        'subtotal'       => $subtotal,
-                        'tax'            => $tax,
-                        'total_price'    => $total,
-                        'buyer_name'     => Auth::user()->name,
-                        'buyer_email'    => Auth::user()->email,
-                        'buyer_phone'    => Auth::user()->phone ?? '-',
-                        'status'         => 'pending',
-                        'payment_method' => 'midtrans',
-                    ]);
-
-                    $orderIds[] = $order->id;
-                }
-
-                // Hapus item dari session cart setelah berhasil dipindahkan ke DB
-                $cart = session()->get('cart', []);
-                foreach ($request->items as $item) {
-                    if (isset($cart[$item['project_id']])) {
-                        unset($cart[$item['project_id']]);
-                    }
-                }
-                session()->put('cart', $cart);
-
-            } else {
-                // ── ALUR B: CHECKOUT LANGSUNG / BUY NOW (SINGLE ITEM) ──
-                $projectId = $request->input('id') ?? $request->input('project_id');
-                $qtyInput  = $request->input('qty') ?? $request->input('quantity');
-
-                $request->merge(['proj_id' => $projectId, 'qty_val' => $qtyInput]);
-                $request->validate([
-                    'proj_id' => 'required|exists:projects,id',
-                    'qty_val' => 'required|integer|min:1',
-                ]);
-
-                $project  = Project::approved()->findOrFail($projectId);
-                $quantity = (int) $qtyInput;
-                $subtotal = $quantity * $project->price_per_ton;
-                $tax      = round($subtotal * 0.11);
-                $total    = $subtotal + $tax;
-
-                if ($project->stock_available !== null && $quantity > $project->stock_available) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Stok proyek tidak mencukupi.',
-                    ], 422);
-                }
-
-                // 🔥 FIX: Menghapus 'order_code' agar tidak eror Unknown Column
-                $order = Order::create([
-                    'user_id'        => Auth::id(),
-                    'emission_calculation_id' => $calculation->id,
-                    'project_id'     => $project->id,
-                    'order_number'   => 'ORDER-' . time() . '-' . Str::upper(Str::random(4)),
-                    'quantity'       => $quantity,
-                    'subtotal'       => $subtotal,
-                    'tax'            => $tax,
-                    'total_price'    => $total,
-                    'total_amount'   => $total,
-                    'buyer_name'     => Auth::user()->name,
-                    'buyer_email'    => Auth::user()->email,
-                    'buyer_phone'    => Auth::user()->phone ?? '-',
-                    'status'         => 'pending',
-                    'payment_method' => 'midtrans',
-                ]);
-
-                $orderIds[] = $order->id;
-            }
-
-            DB::commit();
-
-            session()->put('pending_transaction_ids', $orderIds);
-
-            return response()->json([
-                'success'      => true,
-                'message'      => 'Pesanan berhasil dibuat!',
-                'redirect_url' => route('orders.checkout.confirm'),
-            ]);
-
-        } catch (\Exception $e) {
-            DB::rollBack();
+            $orders = $this->orders->createOrders($user, $calculation, $items);
+        } catch (ModelNotFoundException) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal menyimpan transaksi: ' . $e->getMessage(),
+                'message' => 'Proyek tidak tersedia atau belum disetujui.',
+            ], 422);
+        } catch (InvalidArgumentException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        } catch (\Throwable $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menyimpan transaksi: '.$exception->getMessage(),
             ], 500);
         }
+
+        if ($checkoutFromCart) {
+            $cart = session()->get('cart', []);
+
+            foreach ($items as $item) {
+                unset($cart[$item['project_id']]);
+            }
+
+            session()->put('cart', $cart);
+        }
+
+        session()->forget('pending_transaction_ids');
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pesanan berhasil dibuat!',
+            'redirect_url' => route('orders.success.multi', ['ids' => $orders->pluck('id')->implode(',')]),
+        ]);
     }
 
     /* ═══════════════════════════════════════════════════════════
@@ -208,21 +107,25 @@ class OrderController extends Controller
             return redirect()->route('cart.index')->with('error', 'Transaksi tidak ditemukan.');
         }
 
+        if ($orders->every(fn (Order $order) => in_array($order->status, self::SUCCESSFUL_STATUSES, true))) {
+            return redirect()->route('orders.success.multi', ['ids' => $orders->pluck('id')->implode(',')]);
+        }
+
         $grandTotal = $orders->sum('total_price');
         $itemDetails = [];
 
         foreach ($orders as $order) {
             $itemDetails[] = [
-                'id'       => 'project-' . $order->id,
-                'price'    => (int) $order->project->price_per_ton,
+                'id' => 'project-'.$order->id,
+                'price' => (int) $order->project->price_per_ton,
                 'quantity' => $order->quantity,
-                'name'     => substr($order->project->name, 0, 45),
+                'name' => substr($order->project->name, 0, 45),
             ];
             $itemDetails[] = [
-                'id'       => 'tax-' . $order->id,
-                'price'    => (int) $order->tax,
+                'id' => 'tax-'.$order->id,
+                'price' => (int) $order->tax,
                 'quantity' => 1,
-                'name'     => 'PPN 11% - ' . substr($order->project->name, 0, 30),
+                'name' => 'PPN 11% - '.substr($order->project->name, 0, 30),
             ];
         }
 
@@ -235,21 +138,21 @@ class OrderController extends Controller
             $midtransOrderId = $orders->first()->order_number;
             $snapToken = $this->getMidtransSnapToken($midtransOrderId, (int) $grandTotal, $itemDetails, $user);
         } catch (\Exception $e) {
-            \Log::error('Midtrans snap token error: ' . $e->getMessage());
+            \Log::error('Midtrans snap token error: '.$e->getMessage());
         }
 
         // Mapping ke array agar blade view yang lama tidak crash
         $transactions = $orders->map(function ($ord) {
             return [
-                'id'            => $ord->id,
-                'name'          => $ord->project->name ?? 'Proyek',
-                'image'         => $ord->project->image ?? 'placeholder.jpg',
-                'category'      => $ord->project->category ?? '-',
-                'quantity'      => $ord->quantity,
+                'id' => $ord->id,
+                'name' => $ord->project->name ?? 'Proyek',
+                'image' => $ord->project->image ?? 'placeholder.jpg',
+                'category' => $ord->project->category ?? '-',
+                'quantity' => $ord->quantity,
                 'price_per_ton' => $ord->project->price_per_ton ?? $ord->total_price,
-                'subtotal'      => $ord->subtotal,
-                'tax'           => $ord->tax,
-                'total'         => $ord->total_price,
+                'subtotal' => $ord->subtotal,
+                'tax' => $ord->tax,
+                'total' => $ord->total_price,
             ];
         })->toArray();
 
@@ -270,18 +173,18 @@ class OrderController extends Controller
 
         $payload = [
             'transaction_details' => [
-                'order_id'     => $orderId,
+                'order_id' => $orderId,
                 'gross_amount' => $grossAmount,
             ],
-            'item_details'     => $itemDetails,
+            'item_details' => $itemDetails,
             'customer_details' => [
                 'first_name' => $user->name,
-                'email'      => $user->email,
-                'phone'      => $user->phone ?? '',
+                'email' => $user->email,
+                'phone' => $user->phone ?? '',
             ],
             'callbacks' => [
-                'finish'  => route('orders.midtrans.finish'),
-                'error'   => route('orders.midtrans.error'),
+                'finish' => route('orders.midtrans.finish'),
+                'error' => route('orders.midtrans.error'),
                 'pending' => route('orders.midtrans.pending'),
             ],
         ];
@@ -289,8 +192,8 @@ class OrderController extends Controller
         $response = \Http::withBasicAuth($serverKey, '')
             ->post($snapUrl, $payload);
 
-        if (!$response->successful()) {
-            throw new \Exception('Midtrans Rest API Error: ' . $response->body());
+        if (! $response->successful()) {
+            throw new \Exception('Midtrans Rest API Error: '.$response->body());
         }
 
         return $response->json('token');
@@ -299,41 +202,37 @@ class OrderController extends Controller
     /* ═══════════════════════════════════════════════════════════
      |  CONFIRM — Form Fallback Manual jika Webhook/Snap bermasalah
      ═══════════════════════════════════════════════════════════ */
-    public function confirm(Request $request)
+    public function confirm(ConfirmOrderRequest $request)
     {
-        $request->validate([
-            'payment_method'    => 'required|in:transfer,ewallet,qris,midtrans',
-            'transaction_ids'   => 'nullable|array',
-            'transaction_ids.*' => 'integer'
-        ]);
-
-        if ($request->has('transaction_ids') && !empty($request->transaction_ids)) {
-            $ids = $request->transaction_ids;
-
-            DB::beginTransaction();
-            try {
-                // Gunakan status 'pending' agar pesanan tidak langsung dianggap lunas
-                // Hanya update payment_method, jangan kurangi stok di sini
-                Order::whereIn('id', $ids)
-                    ->where('user_id', Auth::id())
-                    ->update([
-                        'payment_method' => $request->payment_method,
-                        'status'         => 'pending' 
-                    ]);
-
-                DB::commit();
-                session()->forget('pending_transaction_ids');
-
-                return redirect()->route('orders.success.multi', ['ids' => implode(',', $ids)])
-                    ->with('success', 'Semua pesanan Anda berhasil dikonfirmasi!');
-
-            } catch (\Exception $e) {
-                DB::rollBack();
-                return back()->with('error', 'Gagal memproses pembayaran: ' . $e->getMessage());
-            }
+        if (! $request->has('transaction_ids') || empty($request->transaction_ids)) {
+            return redirect()->route('orders.index')->with('error', 'Aksi pemesanan tidak valid.');
         }
 
-        return redirect()->route('orders.index')->with('error', 'Aksi pemesanan tidak valid.');
+        $ids = array_values(array_unique(array_map('intval', $request->transaction_ids)));
+
+        DB::transaction(function () use ($ids, $request): void {
+            Order::whereIn('id', $ids)
+                ->where('user_id', Auth::id())
+                ->where('status', 'pending')
+                ->update([
+                    'payment_method' => $request->payment_method,
+                    'status' => 'pending',
+                ]);
+        });
+
+        session()->forget('pending_transaction_ids');
+
+        $order = Order::query()
+            ->whereIn('id', $ids)
+            ->where('user_id', Auth::id())
+            ->first();
+
+        if (! $order) {
+            return redirect()->route('orders.index')->with('error', 'Pesanan tidak ditemukan.');
+        }
+
+        return redirect()->route('orders.show', $order)
+            ->with('info', 'Pesanan tercatat dan menunggu pembayaran.');
     }
 
     /* ═══════════════════════════════════════════════════════════
@@ -341,60 +240,119 @@ class OrderController extends Controller
      ═══════════════════════════════════════════════════════════ */
     public function midtransNotification(Request $request)
     {
-        $serverKey = config('midtrans.server_key');
-        $payload   = $request->all();
+        $payload = $request->all();
         $orderIdWebhook = $payload['order_id'] ?? null;
+        $statusCode = $payload['status_code'] ?? null;
+        $grossAmount = $payload['gross_amount'] ?? null;
+        $signatureKey = $payload['signature_key'] ?? null;
+        $transactionStatus = $payload['transaction_status'] ?? null;
 
-        if (!$orderIdWebhook) {
-            return response()->json(['message' => 'Missing order_id'], 400);
+        if (! $orderIdWebhook || ! $statusCode || ! $grossAmount || ! $signatureKey || ! $transactionStatus) {
+            return response()->json(['message' => 'Missing required fields'], 400);
         }
 
-        $signatureKey = hash('sha512', $orderIdWebhook . $payload['status_code'] . $payload['gross_amount'] . $serverKey);
+        $serverKey = (string) config('midtrans.server_key');
+        $expectedSignature = hash('sha512', $orderIdWebhook.$statusCode.$grossAmount.$serverKey);
 
-        if ($signatureKey !== $payload['signature_key']) {
+        if (! hash_equals($expectedSignature, (string) $signatureKey)) {
             return response()->json(['message' => 'Invalid signature'], 403);
         }
 
-        $transactionStatus = $payload['transaction_status'];
-
-        $newStatus = match (true) {
-            $transactionStatus === 'capture' || $transactionStatus === 'settlement' => 'paid',
-            in_array($transactionStatus, ['deny', 'cancel', 'expire']) => 'failed',
+        $targetStatus = match (true) {
+            $transactionStatus === 'settlement' => 'paid',
+            $transactionStatus === 'capture' => ($payload['fraud_status'] ?? 'accept') === 'accept' ? 'paid' : null,
+            in_array($transactionStatus, ['deny', 'cancel', 'expire', 'failure'], true) => 'failed',
+            in_array($transactionStatus, ['refund', 'partial_refund'], true) => 'refunded',
             default => null,
         };
 
-        if ($newStatus) {
-            // Cari data order berdasarkan order_number dari webhook midtrans
-            $mainOrder = Order::where('order_number', $orderIdWebhook)->first();
-            
-            if ($mainOrder) {
-                // Ambil semua order pending milik user ini yang dibuat di waktu yang sama/berdekatan jika multi-item
-                $orderParts = explode('-', $orderIdWebhook);
-                $baseTimestamp = isset($orderParts[1]) ? $orderParts[1] : null;
+        if ($targetStatus === null) {
+            return response()->json(['message' => 'OK']);
+        }
 
-                if ($baseTimestamp && str_contains($orderIdWebhook, 'ORDER-')) {
-                    $queryOrders = Order::where('order_number', 'LIKE', "ORDER-{$baseTimestamp}-%")
-                                        ->where('status', 'pending');
-                } else {
-                    $queryOrders = Order::where('id', $mainOrder->id);
-                }
+        $mainOrder = Order::query()->where('order_number', $orderIdWebhook)->first();
 
-                $ordersToUpdate = $queryOrders->get();
+        if (! $mainOrder) {
+            return response()->json(['message' => 'OK']);
+        }
 
-                foreach ($ordersToUpdate as $order) {
-                    $order->update([
-                        'status'         => $newStatus,
-                        'payment_method' => $payload['payment_type'] ?? 'midtrans',
-                    ]);
+        // Batasi ke order milik user yang sama agar timestamp yang sama tidak
+        // mengubah pesanan pembeli lain.
+        $ordersQuery = Order::query()->where('user_id', $mainOrder->user_id);
 
-                    if ($newStatus === 'paid' && $order->project) {
-                        $order->project->decrement('stock_available', $order->quantity);
-                    }
-                }
+        if (str_contains($orderIdWebhook, 'ORDER-')) {
+            $parts = explode('-', $orderIdWebhook);
+            $baseTimestamp = $parts[1] ?? null;
+
+            if ($baseTimestamp !== null) {
+                $ordersQuery->where('order_number', 'LIKE', "ORDER-{$baseTimestamp}-%");
+            } else {
+                $ordersQuery->whereKey($mainOrder->id);
             }
+        } else {
+            $ordersQuery->whereKey($mainOrder->id);
+        }
+
+        foreach ($ordersQuery->get() as $order) {
+            $this->applyMidtransStatus($order, $targetStatus, $payload['payment_type'] ?? null);
         }
 
         return response()->json(['message' => 'OK']);
+    }
+
+    private function applyMidtransStatus(Order $order, string $targetStatus, ?string $paymentMethod = null): void
+    {
+        DB::transaction(function () use ($order, $targetStatus, $paymentMethod): void {
+            /** @var Order|null $lockedOrder */
+            $lockedOrder = Order::query()->lockForUpdate()->find($order->id);
+
+            if (! $lockedOrder) {
+                return;
+            }
+
+            if ($targetStatus === 'paid') {
+                if ($lockedOrder->status !== 'pending') {
+                    return;
+                }
+
+                if (! $this->stock->decrement($lockedOrder)) {
+                    \Log::warning("Stok tidak cukup untuk menandai order {$lockedOrder->order_number} sebagai paid.");
+
+                    return;
+                }
+
+                $lockedOrder->update([
+                    'status' => 'paid',
+                    'status_updated_at' => now(),
+                    'payment_method' => $paymentMethod ?: $lockedOrder->payment_method,
+                ]);
+
+                return;
+            }
+
+            if ($targetStatus === 'failed') {
+                if ($lockedOrder->status !== 'pending') {
+                    return;
+                }
+
+                $lockedOrder->update([
+                    'status' => 'failed',
+                    'status_updated_at' => now(),
+                ]);
+
+                return;
+            }
+
+            if ($targetStatus === 'refunded'
+                && in_array($lockedOrder->status, self::SUCCESSFUL_STATUSES, true)) {
+                $this->stock->restore($lockedOrder);
+
+                $lockedOrder->update([
+                    'status' => 'refunded',
+                    'status_updated_at' => now(),
+                ]);
+            }
+        });
     }
 
     /* ═══════════════════════════════════════════════════════════
@@ -403,36 +361,82 @@ class OrderController extends Controller
     public function midtransFinish(Request $request)
     {
         $ids = session()->get('pending_transaction_ids', []);
-        
-        if (!empty($ids)) {
-            Order::whereIn('id', $ids)->update([
-                'status'         => 'paid',
-            ]);
-            
-            $orders = Order::whereIn('id', $ids)->get();
+
+        if (empty($ids)) {
+            return redirect()->route('orders.index');
+        }
+
+        $paidIds = [];
+
+        DB::beginTransaction();
+        try {
+            $orders = Order::query()
+                ->whereIn('id', $ids)
+                ->where('user_id', Auth::id())
+                ->lockForUpdate()
+                ->get();
+
             foreach ($orders as $order) {
-                if ($order->project) {
-                    $order->project->decrement('stock_available', $order->quantity);
+                if (in_array($order->status, self::SUCCESSFUL_STATUSES, true)) {
+                    $paidIds[] = $order->id;
+
+                    continue;
                 }
+
+                if ($order->status !== 'pending') {
+                    continue;
+                }
+
+                if (! $this->stock->decrement($order)) {
+                    continue;
+                }
+
+                $order->update([
+                    'status' => 'paid',
+                    'status_updated_at' => now(),
+                ]);
+                $paidIds[] = $order->id;
             }
-            
-            session()->forget('pending_transaction_ids');
-            return redirect()->route('orders.success.multi', ['ids' => implode(',', $ids)])
+
+            DB::commit();
+        } catch (\Throwable $exception) {
+            DB::rollBack();
+            \Log::error('Midtrans finish error: '.$exception->getMessage());
+
+            return redirect()->route('orders.index')->with('error', 'Gagal menyelesaikan pembayaran.');
+        }
+
+        session()->forget('pending_transaction_ids');
+
+        if ($paidIds !== []) {
+            return redirect()->route('orders.success.multi', ['ids' => implode(',', $paidIds)])
                 ->with('success', 'Pembayaran sukses, terima kasih!');
         }
 
-        return redirect()->route('orders.index');
+        return redirect()->route('orders.index')
+            ->with('error', 'Tidak ada pesanan yang dapat diselesaikan.');
     }
 
     public function midtransError(Request $request)
     {
-        return redirect()->route('cart.index')->with('error', 'Pembayaran dibatalkan atau gagal.');
+        return redirect()->route('orders.index')->with('error', 'Pembayaran dibatalkan atau gagal.');
     }
 
     public function midtransPending(Request $request)
     {
         $ids = session()->get('pending_transaction_ids', []);
-        return redirect()->route('orders.success.multi', ['ids' => implode(',', $ids ?? [])])
+
+        $order = Order::query()
+            ->whereIn('id', $ids)
+            ->where('user_id', Auth::id())
+            ->first();
+
+        if ($order) {
+            return redirect()->route('orders.show', $order)
+                ->with('info', 'Pembayaran Anda sedang menunggu penyelesaian.');
+        }
+
+        return redirect()->route('orders.index')
             ->with('info', 'Pembayaran Anda sedang menunggu penyelesaian.');
     }
 
@@ -442,21 +446,35 @@ class OrderController extends Controller
     public function success($id)
     {
         $order = Order::with('project')->findOrFail($id);
-        if ($order->user_id !== Auth::id()) abort(403);
-        
+
+        $this->authorize('view', $order);
+
+        if (! in_array($order->status, self::SUCCESSFUL_STATUSES, true)) {
+            return redirect()->route('orders.show', $order)
+                ->with('info', 'Pembayaran belum selesai.');
+        }
+
         $transactions = collect([$order]);
+
         return view('main_page.projects.success', compact('transactions'));
     }
 
     public function successMulti(Request $request)
     {
-        $ids = explode(',', $request->query('ids', ''));
+        $ids = array_values(array_filter(
+            explode(',', (string) $request->query('ids', '')),
+            fn (string $id) => $id !== ''
+        ));
+
         $transactions = Order::with('project')
             ->whereIn('id', $ids)
             ->where('user_id', Auth::id())
+            ->whereIn('status', self::SUCCESSFUL_STATUSES)
             ->get();
 
-        if ($transactions->isEmpty()) return redirect()->route('orders.index');
+        if ($transactions->isEmpty()) {
+            return redirect()->route('orders.index');
+        }
 
         return view('main_page.projects.success', compact('transactions'));
     }
@@ -466,29 +484,20 @@ class OrderController extends Controller
      ═══════════════════════════════════════════════════════════ */
     public function show($id)
     {
-        $order = Order::with('project')->findOrFail($id);
-        if ($order->user_id !== Auth::id()) abort(403);
+        $order = Order::with(['project', 'certificateIssuer'])->findOrFail($id);
 
-        $project  = $order->project;
-        $quantity = $order->quantity;
-        $subtotal = $order->subtotal;
-        $tax      = $order->tax;
-        $total    = $order->total_price;
+        $this->authorize('view', $order);
 
-        $transaction = $order;
-
-        return view('main_page.orders.show', compact(
-            'transaction', 'project', 'quantity', 'subtotal', 'tax', 'total'
-        ));
+        return view('main_page.orders.show', compact('order'));
     }
 
     public function index()
     {
-        $transactions = Order::with('project')
+        $orders = Order::with('project')
             ->where('user_id', Auth::id())
             ->latest()
             ->paginate(10);
 
-        return view('main_page.projects.order', compact('transactions'));
+        return view('main_page.orders.index', compact('orders'));
     }
 }

@@ -10,13 +10,13 @@ class AdminSeeder extends Seeder
 {
     public function run(): void
     {
-        $email = env('SUPER_ADMIN_EMAIL', 'superadmin@camar.id');
-        $password = env('SUPER_ADMIN_PASSWORD', 'Admin123!');
+        $email = config('camar.super_admin.email');
+        $password = config('camar.super_admin.password');
 
         User::updateOrCreate(
             ['email' => $email],
             [
-                'name' => env('SUPER_ADMIN_NAME', 'Super Admin CAMAR'),
+                'name' => config('camar.super_admin.name'),
                 'password' => Hash::make($password),
                 'role' => 'super_admin',
                 'account_category' => 'personal',

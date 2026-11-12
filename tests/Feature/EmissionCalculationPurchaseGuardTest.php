@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\EmissionCalculation;
+use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -167,4 +168,33 @@ test('kalkulator menyimpan rincian transportasi dalam JSON dan emisi kategori da
         ->and($calculation->scope_details['scope3'][0]['activity'])->toBe('Bus')
         ->and((float) $calculation->scope_details['scope3'][0]['distance_km'])->toBe(20.0)
         ->and((float) $calculation->scope_details['scope3'][0]['value_kg'])->toBe(20.0);
+});
+
+test('buyer tidak dapat membuat order untuk proyek tanpa stok', function () {
+    $buyer = createBuyerForPurchaseGuard();
+    $project = createProjectForPurchaseGuard();
+    $project->update(['stock_available' => 0]);
+
+    EmissionCalculation::create([
+        'user_id' => $buyer->id,
+        'scope1_kg' => 100,
+        'scope2_kg' => 50,
+        'scope3_kg' => 25,
+        'total_kg' => 175,
+        'total_ton' => 0.175,
+        'estimated_cost' => 26250,
+        'price_per_ton' => 150000,
+    ]);
+
+    $this->actingAs($buyer)
+        ->postJson(route('orders.store'), [
+            'items' => [[
+                'project_id' => $project->id,
+                'quantity' => 1,
+            ]],
+        ])
+        ->assertStatus(422)
+        ->assertJson(['success' => false]);
+
+    expect(Order::query()->count())->toBe(0);
 });

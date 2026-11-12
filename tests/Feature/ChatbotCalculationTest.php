@@ -1,9 +1,14 @@
 <?php
 
+use App\Models\Project;
 use App\Models\User;
+use App\Services\CarbonCalculationService;
 use App\Services\ChatbotProjectQueryService;
 use App\Services\ChatbotResultService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
 
 function chatbotBuyer(string $accountCategory = 'personal'): User
 {
@@ -15,6 +20,22 @@ function chatbotBuyer(string $accountCategory = 'personal'): User
     $user->id = 42;
 
     return $user;
+}
+
+function chatbotTestProject(array $attributes = []): Project
+{
+    return Project::create(array_merge([
+        'name' => 'Proyek Hutan Uji',
+        'company_name' => 'PT Hutan Uji',
+        'category' => 'Forestry & Nature-Based',
+        'location' => 'Kalimantan Tengah',
+        'duration_months' => 24,
+        'price_per_ton' => 150000,
+        'stock_available' => 50,
+        'co2_per_year' => 500,
+        'description' => 'Proyek hutan uji untuk chatbot.',
+        'verification_status' => 'approved',
+    ], $attributes));
 }
 
 test('website sends the authenticated buyer account type to Rasa', function () {
@@ -103,7 +124,7 @@ test('website turns the final Rasa activity data into a calculated result', func
         ->assertJsonPath('data.0.custom.type', 'calculation_result')
         ->assertJsonPath('data.0.custom.mode', 'personal')
         ->assertJsonPath('data.0.custom.total_kg', 971.88)
-        ->assertJsonPath('data.0.text', "Hasil estimasi emisi akun individu:\nScope 1: 0,00 kg CO2e\nScope 2: 971,88 kg CO2e\nScope 3: 0,00 kg CO2e\nTotal: 971,88 kg CO2e (0,971880 ton)\nEstimasi biaya offset: Rp 145.782\nBelum ada proyek offset yang tersedia untuk direkomendasikan.");
+        ->assertJsonPath('data.0.text', "Hasil estimasi emisi akun individu:\nScope 1: 0,00 kg CO2e\nScope 2: 971,88 kg CO2e\nScope 3: 0,00 kg CO2e\nTotal: 971,88 kg CO2e (0,971880 ton)\nEstimasi biaya offset: Rp 145.782");
 });
 
 test('website accepts the older Rasa activity format and hides its ready message', function () {
@@ -243,9 +264,12 @@ test('recommendation button shows initial projects when the buyer has no saved e
     Http::assertNothingSent();
 });
 
-test('website does not expose project recommendations to a guest', function () {
+test('website shows the general project catalog to a guest without fake recommendation scores', function () {
     config(['services.rasa.webhook_url' => 'http://rasa.test/webhooks/rest/webhook']);
     Http::fake();
+
+    chatbotTestProject(['name' => 'Proyek Guest Satu']);
+    chatbotTestProject(['name' => 'Proyek Guest Dua']);
 
     $resultService = Mockery::mock(ChatbotResultService::class);
     $resultService->shouldNotReceive('recommendExisting');
@@ -253,7 +277,11 @@ test('website does not expose project recommendations to a guest', function () {
 
     $this->postJson('/chatbot/send', ['message' => 'rekomendasi proyek'])
         ->assertOk()
-        ->assertJsonPath('data.0.custom.type', 'project_recommendation_error');
+        ->assertJsonPath('data.0.custom.type', 'project_recommendation_result')
+        ->assertJsonPath('data.0.custom.source', 'guest_catalog')
+        ->assertJsonCount(2, 'data.0.custom.recommendations')
+        ->assertJsonMissingPath('data.0.custom.recommendations.0.score')
+        ->assertJsonMissingPath('data.0.custom.recommendations.0.reasons');
 
     Http::assertNothingSent();
 });
@@ -281,6 +309,62 @@ test('website still handles a recommendation request returned by Rasa', function
         ->assertJsonPath('data.0.custom.type', 'project_recommendation_result');
 
     Http::assertSentCount(1);
+});
+
+test('website returns an error when a buyer recommendation cannot be loaded', function () {
+    Http::fake();
+
+    $resultService = Mockery::mock(ChatbotResultService::class);
+    $resultService->shouldReceive('recommendExisting')
+        ->once()
+        ->andThrow(new RuntimeException('Database sementara tidak tersedia.'));
+    $this->app->instance(ChatbotResultService::class, $resultService);
+
+    $this->actingAs(chatbotBuyer())
+        ->postJson('/chatbot/send', ['message' => 'rekomendasi proyek'])
+        ->assertOk()
+        ->assertJsonPath('data.0.custom.type', 'project_recommendation_error');
+
+    Http::assertNothingSent();
+});
+
+test('guest recommendations after a temporary calculation have no fake score or reasons', function () {
+    Http::fake();
+    chatbotTestProject();
+
+    $this->withSession(['guest_emission_result' => [
+        'total_kg' => 1500,
+        'scope1_kg' => 100,
+        'scope2_kg' => 1200,
+        'scope3_kg' => 200,
+    ]])->postJson('/chatbot/send', ['message' => 'rekomendasi proyek'])
+        ->assertOk()
+        ->assertJsonPath('data.0.custom.source', 'guest_calculation')
+        ->assertJsonMissingPath('data.0.custom.recommendations.0.score')
+        ->assertJsonMissingPath('data.0.custom.recommendations.0.reasons');
+});
+
+test('guest calculation failures return an error instead of a zero result', function () {
+    config(['services.rasa.webhook_url' => 'http://rasa.test/webhooks/rest/webhook']);
+    Http::fake([
+        'http://rasa.test/*' => Http::response([[
+            'custom' => [
+                'type' => 'calculation_request',
+                'data' => ['electricity_kwh' => 100],
+            ],
+        ]]),
+    ]);
+
+    $calculationService = Mockery::mock(CarbonCalculationService::class);
+    $calculationService->shouldReceive('calculate')
+        ->once()
+        ->andThrow(new InvalidArgumentException('Data aktivitas tidak valid.'));
+    $this->app->instance(CarbonCalculationService::class, $calculationService);
+
+    $this->postJson('/chatbot/send', ['message' => '100'])
+        ->assertOk()
+        ->assertJsonPath('data.0.custom.type', 'calculation_error')
+        ->assertJsonPath('data.0.text', 'Data aktivitas tidak valid.');
 });
 
 test('catalog questions use current project data without contacting Rasa', function () {

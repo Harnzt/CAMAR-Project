@@ -96,7 +96,7 @@
                                     ">−</button>
                                     <input id="qty-{{ $id }}"
                                            type="number" value="{{ $item['quantity'] }}"
-                                           min="1" max="9999"
+                                           min="1" max="{{ max(1, (int) ($item['stock'] ?? 9999)) }}"
                                            onchange="CART.updateQty('{{ $id }}', this.value)"
                                            style="width:48px; text-align:center; border:1px solid #e2e8f0; border-radius:8px; padding:4px; font-size:.88rem;">
                                     <button onclick="CART.changeQty('{{ $id }}', 1)" style="
@@ -196,7 +196,7 @@
                         </svg>
                     </button>
 
-                    <a href="{{ route('orders.store') }}" style="
+                    <a href="{{ route('projects.index') }}" style="
                         display:block; text-align:center; margin-top:10px;
                         color:#888; font-size:.82rem; text-decoration:none;
                     ">Kembali Belanja</a>

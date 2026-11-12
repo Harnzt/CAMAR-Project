@@ -5,7 +5,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/dashboard-buyer.css') }}">
-<link rel="stylesheet" href="{{ asset('css/buyer-transactions.css') }}">
+<link rel="stylesheet" href="{{ asset('css/transactions.buyer.css') }}">
 @endpush
 
 @section('content')
@@ -57,8 +57,8 @@
                     <span class="stat-label">Status Proyek Anda</span>
                     <div style="margin-top: 5px; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem;">
                         <span style="color: #0369a1; font-weight: 600;">Berjalan: <strong>{{ $stats['proj_running'] }}</strong></span>
-                        <span style="color: #e11d48; font-weight: 600;">Expired &lt;3 Hari: <strong style="background: #ffe4e6; padding: 1px 5px; border-radius: 4px;">{{ $stats['proj_expiring'] }}</strong></span>
-                        <span style="color: #64748b; font-weight: 600;">Selesai: <strong>{{ $stats['proj_completed'] }}</strong></span>
+                        <span style="color: #475569; font-weight: 600;">Selesai: <strong>{{ $stats['proj_completed'] }}</strong></span>
+                        <span style="color: #e11d48; font-weight: 600;">Dibatalkan: <strong style="background: #ffe4e6; padding: 1px 5px; border-radius: 4px;">{{ $stats['proj_cancelled'] }}</strong></span>
                     </div>
                 </div>
             </div>
@@ -74,12 +74,14 @@
                 
                 <div style="display: flex; gap: 0.5rem; align-items: center;">
                     <select name="status" style="padding: 0.65rem 1rem; border: 1px solid rgba(103, 192, 144, 0.2); border-radius: 8px; background: #fff; cursor: pointer;">
-                        <option value="">Semua Pembayaran</option>
-                        <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending</option>
-                        <option value="paid" {{ request('status') == 'paid' ? 'selected' : '' }}>Paid</option>
-                        <option value="verified" {{ request('status') == 'verified' ? 'selected' : '' }}>Verified</option>
-                        <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>Completed</option>
-                        <option value="failed" {{ request('status') == 'failed' ? 'selected' : '' }}>Failed</option>
+                        <option value="">Semua Status</option>
+                        <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Menunggu Pembayaran</option>
+                        <option value="paid" {{ request('status') == 'paid' ? 'selected' : '' }}>Pembayaran Berhasil</option>
+                        <option value="verified" {{ request('status') == 'verified' ? 'selected' : '' }}>Diverifikasi</option>
+                        <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>Selesai</option>
+                        <option value="cancelled" {{ request('status') == 'cancelled' ? 'selected' : '' }}>Dibatalkan</option>
+                        <option value="refunded" {{ request('status') == 'refunded' ? 'selected' : '' }}>Dikembalikan</option>
+                        <option value="failed" {{ request('status') == 'failed' ? 'selected' : '' }}>Gagal</option>
                     </select>
 
                     <button type="submit" class="btn-filter" style="padding: 0.65rem 1.25rem; background: var(--color-teal); color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.2s;">
@@ -106,7 +108,7 @@
                     <table class="buyer-trx-table" style="width: 100%; border-collapse: collapse; text-align: left;">
                         <thead>
                             <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
-                                <th style="padding: 1rem 1.25rem;">ID Transaksi</th>
+                                <th style="padding: 1rem 1.25rem;">Nomor Order</th>
                                 <th style="padding: 1rem 1.25rem;">Tanggal</th>
                                 <th style="padding: 1rem 1.25rem;">Nama Proyek</th>
                                 <th style="padding: 1rem 1.25rem;">Lokasi</th>
@@ -120,7 +122,7 @@
                         <tbody>
                             @foreach($orders as $order)
                             <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.2s;">
-                                <td style="padding: 1rem 1.25rem;"><span class="badge-trx-id">#{{ $order->id }}</span></td>
+                                <td style="padding: 1rem 1.25rem;"><span class="badge-trx-id">{{ $order->order_number }}</span></td>
                                 <td style="padding: 1rem 1.25rem; font-size: 0.875rem; color: #475569;">{{ $order->created_at->format('d M Y') }}</td>
                                 <td style="padding: 1rem 1.25rem;">
                                     <strong style="display: block;">{{ $order->project->name ?? 'Proyek Terhapus' }}</strong>
@@ -130,7 +132,7 @@
                                 <td style="padding: 1rem 1.25rem;"><strong style="color: var(--color-teal);">Rp {{ number_format($order->total_price, 0, ',', '.') }}</strong></td>
                                 <td style="padding: 1rem 1.25rem;">
                                     <span class="status-badge-payment {{ $order->status }}">
-                                        {{ ucfirst($order->status) }}
+                                        {{ $order->status_label }}
                                     </span>
                                 </td>
                                 <td style="padding: 1rem 1.25rem;">
@@ -140,9 +142,9 @@
                                     </span>
                                 </td>
                                 <td style="padding: 1rem 1.25rem; text-align: center;">
-                                    <button class="btn-open-detail" data-order="{{ json_encode($order) }}" style="background: none; border: 1px solid var(--color-green); color: var(--color-green); padding: 5px 12px; border-radius: 20px; font-weight: 600; cursor: pointer; font-size: 0.8rem; transition: 0.2s;">
+                                    <a href="{{ route('orders.show', $order) }}" class="btn-open-detail" style="display:inline-block; background: none; border: 1px solid var(--color-green); color: var(--color-green); padding: 5px 12px; border-radius: 20px; font-weight: 600; cursor: pointer; font-size: 0.8rem; transition: 0.2s; text-decoration: none;">
                                         <i class="fas fa-search-plus"></i> Detail
-                                    </button>
+                                    </a>
                                 </td>
                             </tr>
                             @endforeach
@@ -168,19 +170,5 @@
     </div>
 </div>
 
-{{-- MODAL POPUP DETAIL TRANSAKSI & STATUS PROYEK --}}
-<!-- <div id="buyerModal" class="buyer-modal">
-    <div class="buyer-modal-content">
-        <div class="modal-header-box">
-            <h3><i class="fas fa-file-contract"></i> Rincian & Durasi Proyek</h3>
-            <span class="close-buyer-modal">&times;</span>
-        </div>
-        <div class="modal-body-box" id="buyerModalDetails">
-            </div>
-    </div>
-</div> -->
+{{-- Riwayat transaksi --}}
 @endsection
-
-@push('scripts')
-<script src="{{ asset('js/buyer-transactions.js') }}"></script>
-@endpush

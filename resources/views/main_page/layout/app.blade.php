@@ -2,7 +2,6 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    @stack('styles')
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="@yield('description', 'CAMAR - Platform Carbon Offset terpercaya di Indonesia')">
     <meta name="keywords" content="carbon offset, kredit karbon, net zero, ESG, Indonesia">
@@ -11,7 +10,6 @@
     
     
     <title>@yield('title', 'CAMAR') - CArbon MARket</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     
     <!-- Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800;900&family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">

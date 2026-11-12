@@ -92,23 +92,26 @@
         @endauth
         
         {{-- SECTION: SEARCH & SORT --}}
-        <section class="search-sort-section">
+        <form method="GET" action="{{ route('projects.index') }}" class="search-sort-section" role="search">
             <div class="search-box">
                 <svg class="search-icon" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M15.5,14H14.71L14.43,13.73C15.41,12.59,16,11.11,16,9.5C16,5.91,13.09,3,9.5,3S3,5.91,3,9.5S5.91,16,9.5,16 C11.11,16,12.59,15.41,13.73,14.43L14,14.71V15.5L19,20.49L20.49,19L15.5,14z M9.5,14C7.01,14,5,11.99,5,9.5S7.01,5,9.5,5 S14,7.01,14,9.5S11.99,14,9.5,14z"/>
                 </svg>
-                <input type="text" class="search-input" id="search-input" placeholder="Cari proyek berdasarkan nama, lokasi, atau kategori...">
+                <input type="search" class="search-input" id="search-input" name="search"
+                       value="{{ request('search') }}"
+                       placeholder="Cari proyek berdasarkan nama, lokasi, atau kategori...">
             </div>
             <div class="sort-box">
-                <select class="sort-select" id="sort-select">
-                    <option value="relevant">Paling Relevan</option>
-                    <option value="price-low">Harga Terendah</option>
-                    <option value="price-high">Harga Tertinggi</option>
-                    <option value="newest">Terbaru</option>
-                    <option value="capacity">Kapasitas Terbesar</option>
+                <select class="sort-select" id="sort-select" name="sort" aria-label="Urutkan proyek">
+                    <option value="relevant" @selected(request('sort', 'relevant') === 'relevant')>Paling Relevan</option>
+                    <option value="price-low" @selected(request('sort') === 'price-low')>Harga Terendah</option>
+                    <option value="price-high" @selected(request('sort') === 'price-high')>Harga Tertinggi</option>
+                    <option value="newest" @selected(request('sort') === 'newest')>Terbaru</option>
+                    <option value="capacity" @selected(request('sort') === 'capacity')>Kapasitas Terbesar</option>
                 </select>
             </div>
-        </section>
+            <button type="submit" class="btn-action btn-action--primary search-submit">Cari</button>
+        </form>
         
         @auth
             {{-- BUYER ONLY: Section Rekomendasi Proyek (Smart Matching) --}}
@@ -143,7 +146,7 @@
                                         </span>
                                         
                                         <div class="project-image project-card__image">
-                                            <img src="{{ $project->image ? asset('images/' . $project->image) : asset('images/placeholder-project.jpg') }}" alt="{{ $project->name }}">
+                                            <img src="{{ $project->image_url }}" alt="{{ $project->name }}">
                                         </div>
                                         
                                         <div class="project-card__body">
@@ -174,7 +177,7 @@
 
                                                     <div class="recommendation-breakdown">
                                                         <span>Emisi {{ $project->recommendation_breakdown['emission_match'] }}/35</span>
-                                                        <span>Anggaran {{ $project->recommendation_breakdown['budget_match'] }}/25</span>
+                                                        <span>Kesesuaian harga {{ $project->recommendation_breakdown['budget_match'] }}/25</span>
                                                         <span>Stok {{ $project->recommendation_breakdown['stock_coverage'] }}/20</span>
                                                         <span>Lokasi {{ $project->recommendation_breakdown['location_match'] }}/10</span>
                                                         <span>Standar {{ $project->recommendation_breakdown['verification'] }}/10</span>
@@ -235,7 +238,7 @@
                         <div class="project-card">
                             
                             <div class="project-card__image">
-                                <img src="{{ $project->image ? asset('images/' . $project->image) : asset('images/placeholder-project.jpg') }}" alt="{{ $project->name }}">
+                                <img src="{{ $project->image_url }}" alt="{{ $project->name }}">
                             </div>
 
                             <div class="project-card__body">
@@ -268,7 +271,7 @@
 
                             <div class="project-card__footer">
                                 @guest
-                                    <a href="{{ route('login') }}" class="btn-action btn-action--guest">Detail</a>
+                                    <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--guest">Detail</a>
                                 @endguest
 
                                 @auth
@@ -297,11 +300,3 @@
         </div>
     </main>
 @endsection
-
-@push('scripts')
-<script>
-    const isLoggedIn = {{ Auth::check() ? 'true' : 'false' }};
-    const userRole   = "{{ Auth::check() ? Auth::user()->role : 'guest' }}";
-</script>
-<script src="{{ asset('js/projects.js') }}"></script>
-@endpush

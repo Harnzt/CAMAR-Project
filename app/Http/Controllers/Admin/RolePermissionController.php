@@ -3,16 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateRolePermissionsRequest;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Services\AdminAuditService;
-use Illuminate\Http\Request;
 
 class RolePermissionController extends Controller
 {
-    public function __construct(private readonly AdminAuditService $audit)
-    {
-    }
+    public function __construct(private readonly AdminAuditService $audit) {}
 
     public function index()
     {
@@ -22,14 +20,9 @@ class RolePermissionController extends Controller
         return view('main_page.admin-panel.roles.index', compact('roles', 'permissions'));
     }
 
-    public function update(Request $request, Role $role)
+    public function update(UpdateRolePermissionsRequest $request, Role $role)
     {
-        abort_if($role->slug === 'super_admin', 403, 'Permission super admin tidak dapat dibatasi.');
-
-        $validated = $request->validate([
-            'permissions' => ['nullable', 'array'],
-            'permissions.*' => ['integer', 'exists:permissions,id'],
-        ]);
+        $validated = $request->validated();
 
         $old = $role->permissions()->pluck('slug')->all();
         $role->permissions()->sync($validated['permissions'] ?? []);

@@ -3,34 +3,32 @@
 
 const EF_DB = {
 
-    // ── BAHAN BAKAR STASIONER & BERGERAK (kgCO₂e/Liter kecuali disebutkan) ──
+    // ── BAHAN BAKAR (kgCO₂e per liter/kg/Nm³) ────────────────────────────────
+    // Nilai lembar acuan (Ton CO2/TJ = kg CO2/GJ) dikonversi memakai nilai kalor.
     fuel: {
-        solar_cn53:   { ef: 72.85, unit: 'Ton CO2/TJ',  ref: '' },
-        solar_cn51:   { ef: 72.93, unit: 'Ton CO2/TJ',  ref: '' },
-        solar_cn48:   { ef: 73.28, unit: 'Ton CO2/TJ',  ref: '' },
-        diesel:       { ef: 74.52, unit: 'Ton CO2/TJ',  ref: '' },
-        ron98:        { ef: 68.91, unit: 'Ton CO2/TJ',  ref: '' },
-        ron92:        { ef: 69.04, unit: 'Ton CO2/TJ',  ref: '' },
-        ron90:        { ef: 69.29 , unit: 'Ton CO2/TJ', ref: '' },
-        ron88:        { ef: 69.67, unit: 'Ton CO2/TJ',  ref: '' },
-        lpg:          { ef: 65.41, unit: 'kgCO₂e/kg', ref: '' },
-        cng:          { ef: 56.1,  unit: 'kgCO₂e/kg', ref: '' },
-        avtur:        { ef: 72.36, unit: 'Ton CO2/TJ',  ref: '' },
-        kerosene:     { ef: 72.43, unit: 'Ton CO2/TJ',  ref: '' },
-        coal:         { ef: 99.718, unit: 'kgCO₂e/GJ', ref: '' },
-        naturalgas:   { ef: 57.600, unit: 'kgCO₂e/GJ', ref: '' },
-        minyakbakar:   { ef: 77.90, unit: 'Ton CO2/TJ', ref: '' },
-        // Distance-based (kgCO₂e/km) — IPCC 2006 Vol.2 T3.2.2
-        car_petrol:   { ef: 0.210, unit: 'kgCO₂e/km', ref: '' },
-        car_diesel:   { ef: 0.270, unit: 'kgCO₂e/km', ref: '' },
-        motorcycle:   { ef: 0.113, unit: 'kgCO₂e/km', ref: '' },
+        solar_cn53:   { ef: 2.626, unit: 'kgCO₂e/L',   ref: 'Solar CN53' },
+        solar_cn51:   { ef: 2.650, unit: 'kgCO₂e/L',   ref: 'Solar CN51' },
+        solar_cn48:   { ef: 2.673, unit: 'kgCO₂e/L',   ref: 'Solar CN48' },
+        diesel:       { ef: 2.779, unit: 'kgCO₂e/L',   ref: 'Minyak Diesel' },
+        ron98:        { ef: 2.310, unit: 'kgCO₂e/L',   ref: 'Bensin RON98' },
+        ron92:        { ef: 2.305, unit: 'kgCO₂e/L',   ref: 'Bensin RON92' },
+        ron90:        { ef: 2.309, unit: 'kgCO₂e/L',   ref: 'Bensin RON90' },
+        ron88:        { ef: 2.315, unit: 'kgCO₂e/L',   ref: 'Bensin RON88' },
+        lpg:          { ef: 3.150, unit: 'kgCO₂e/kg',  ref: 'LPG' },
+        cng:          { ef: 2.034, unit: 'kgCO₂e/kg',  ref: 'CNG' },
+        avtur:        { ef: 2.549, unit: 'kgCO₂e/L',   ref: 'Avtur' },
+        kerosene:     { ef: 2.553, unit: 'kgCO₂e/L',   ref: 'Minyak Tanah' },
+        minyakbakar:  { ef: 3.100, unit: 'kgCO₂e/L',   ref: 'Minyak Bakar' },
+        coal_bit:     { ef: 1.974, unit: 'kgCO₂e/kg',  ref: 'Batubara' },
+        natgas:       { ef: 2.150, unit: 'kgCO₂e/Nm³', ref: 'Gas Alam' },
+        // Alias payload lama.
+        coal:         { ef: 1.974, unit: 'kgCO₂e/kg',  ref: 'Batubara' },
+        naturalgas:   { ef: 2.150, unit: 'kgCO₂e/Nm³', ref: 'Gas Alam' },
     },
 
     // ── LISTRIK PLN (kgCO₂e/kWh) ─────────────────────────────────────────────
-    // Sumber: MEMR Permen 10/2022 
     grid: {
         jawa_bali:   { ef: 0.80, display: '0,80', unit: 'kgCO₂e/kWh', ref: 'Grid Jawa-Bali' },
-        // Household (per kWh)
         household:   { ef: 0.80, display: '0,80', unit: 'kgCO₂e/kWh', ref: 'Grid Jawa-Bali' },
     },
 
@@ -39,12 +37,15 @@ const EF_DB = {
         flight_dom:       { ef: 0.1330, unit: 'kgCO₂e/pax·km', ref: 'Domestik' },
         flight_int_short: { ef: 0.1530, unit: 'kgCO₂e/pax·km', ref: 'Intl <3700km' },
         flight_int_long:  { ef: 0.1950, unit: 'kgCO₂e/pax·km', ref: 'Intl >3700km' },
-        train:            { ef: 0.0370, unit: 'kgCO₂e/pax·km', ref: '' },
-        bus:              { ef: 0.0890, unit: 'kgCO₂e/pax·km', ref: '' },
-        // Flight class multipliers for company (base = economy pax·km)
-        economy:  { ef: 1, unit: 'kgCO₂e/pax·km', ref: 'Economy class' },
-        business: { ef: 1.5, unit: 'kgCO₂e/pax·km', ref: ' Business class (2× economy)' },
-        first:    { ef: 2, unit: 'kgCO₂e/pax·km', ref: 'First class (3× economy)' },
+        train:            { ef: 0.0370, unit: 'kgCO₂e/pax·km', ref: 'Kereta' },
+        bus:              { ef: 0.0890, unit: 'kgCO₂e/pax·km', ref: 'Bus' },
+    },
+
+    // ── KELAS KABIN PESAWAT (pengali lembar acuan: 1 / 1,5 / 2) ──────────────
+    flightClass: {
+        economy:  { multiplier: 1,   ef: 0.1330, unit: 'kgCO₂e/pax·km', ref: 'Ekonomi (×1)' },
+        business: { multiplier: 1.5, ef: 0.1995, unit: 'kgCO₂e/pax·km', ref: 'Bisnis (×1,5)' },
+        first:    { multiplier: 2,   ef: 0.2660, unit: 'kgCO₂e/pax·km', ref: 'First (×2)' },
     },
 
     // ── KERETA API (kgCO₂e/pax·km) ───────────────────────────────────────────
@@ -54,18 +55,18 @@ const EF_DB = {
     },
 
     // ── HOTEL (kgCO₂e/kamar·malam) ───────────────────────────────────────────
-    hotel: { ef: 49.37, unit: '' },
+    hotel: { ef: 49.37, unit: 'kgCO₂e/kamar·malam' },
 
     // ── PANGAN (kgCO₂e/kg) ───────────────────────────────────────────────────
     food: {
         beef:    { ef: 209.9, unit: 'kgCO₂e/kg', ref: '' },
         poultry: { ef:  20.1, unit: 'kgCO₂e/kg', ref: '' },
         fish:    { ef:  26.5, unit: 'kgCO₂e/kg', ref: '' },
-        veg:     { ef:  1, unit: 'kgCO₂e/kg', ref: '' },
-        rice:    { ef:  8.8, unit: 'kgCO₂e/kg', ref: '' },
-        egg:     { ef:  8.4, unit: 'kgCO₂e/kg', ref: '' },
-        fruits:  { ef:  2.9, unit: 'kgCO₂e/kg', ref: '' },
-        milk:    { ef:  4.8, unit: 'kgCO₂e/kg', ref: '' },
+        veg:     { ef:  1,    unit: 'kgCO₂e/kg', ref: '' },
+        rice:    { ef:  8.8,  unit: 'kgCO₂e/kg', ref: '' },
+        egg:     { ef:  8.4,  unit: 'kgCO₂e/kg', ref: '' },
+        fruits:  { ef:  2.9,  unit: 'kgCO₂e/kg', ref: '' },
+        milk:    { ef:  4.8,  unit: 'kgCO₂e/kg', ref: '' },
     },
 
     // ── SAMPAH & AIR ──────────────────────────────────────────────────────────
@@ -75,9 +76,9 @@ const EF_DB = {
 
     // ── KENDARAAN PRIBADI (distance-based, kgCO₂e/km) ────────────────────────
     vehicle: {
-        car_petrol: { ron98: 68.91, ron92: 69.04, ron90: 69.29, ron88: 69.67},
-        car_diesel: { ron98: 68.91, ron92: 69.04, ron90: 69.29, ron88: 69.67, diesel: 74.52 },
-        motorcycle: { ron98: 68.91, ron92: 69.04, ron90: 69.29, ron88: 69.67,  },
+        car_petrol: { ef: 0.210, unit: 'kgCO₂e/km', ref: 'IPCC 2006' },
+        car_diesel: { ef: 0.270, unit: 'kgCO₂e/km', ref: 'IPCC 2006' },
+        motorcycle: { ef: 0.113, unit: 'kgCO₂e/km', ref: 'IPCC 2006' },
     },
 };
 
@@ -85,6 +86,7 @@ const EF_DB = {
 function getFuelEF(key) { return EF_DB.fuel[key] || null; }
 function getGridEF(key) { return EF_DB.grid[key] || null; }
 function getTransitEF(key) { return EF_DB.transit[key] || null; }
+function getFlightClassEF(key) { return EF_DB.flightClass[key] || null; }
 function getTrainEF(key)   { return EF_DB.train[key] || null; }
 function getFoodEF(key)    { return EF_DB.food[key] || null; }
 
@@ -297,8 +299,8 @@ function updateTransitModeFields(modeSelectOrRow) {
         distanceInput.classList.toggle('flight-distance', isPlane);
         if (!isPlane && distanceInput.value === '0') distanceInput.value = '';
     }
-    if (label) label.textContent = isPlane ? 'Jarak Penerbangan' : 'Jarak Bulanan';
-    if (unit) unit.textContent = isPlane ? 'km' : 'km/bln';
+    if (label) label.textContent = isPlane ? 'Jarak Penerbangan' : 'Jarak Perjalanan';
+    if (unit) unit.textContent = 'km';
     if (hint && !isPlane) hint.textContent = 'Pilih asal dan tujuan bandara';
 
     if (isPlane) updateFlightRoute(row);
@@ -595,17 +597,21 @@ function updateEfChip(selectEl, group) {
     let efData = null;
 
     if (['c_stat','c_mobile_fuel'].includes(group)) efData = getFuelEF(val);
-    else if (group === 'c_mobile_dist')              efData = getFuelEF(val);
-    else if (group === 'c_elec')                     efData = getGridEF(val);
-    else if (group === 'c_flight')                   efData = EF_DB.transit[val] || null;
+    else if (group === 'c_mobile_dist') {
+        const ef = distanceFactorForFuel(val);
+        efData = ef ? { ef, unit: 'kgCO₂e/km', ref: 'IPCC 2006' } : null;
+    }
+    else if (group === 'c_elec')                     efData = getGridEF(val || 'jawa_bali');
+    else if (group === 'c_flight')                   efData = getFlightClassEF(val);
     else if (group === 'c_train')                    efData = getTrainEF(val);
     else if (group === 'p_energy')                   efData = getFuelEF(val);
     else if (group === 'p_food')                     efData = getFoodEF(val);
-    else if (group === 'p_flight')                   efData = getTransitEF(val);
+    else if (group === 'p_vehicle')                  efData = EF_DB.vehicle[val] || null;
+    else if (group === 'p_flight')                   efData = getFlightClassEF(val);
     else if (group === 'p_transit') {
         const mode = row?.querySelector('[name="p_transit_mode[]"]')?.value;
         const cabinClass = row?.querySelector('[name="p_transit_class[]"]')?.value || 'economy';
-        efData = getTransitEF(mode === 'plane' ? cabinClass : mode);
+        efData = mode === 'plane' ? getFlightClassEF(cabinClass) : getTransitEF(mode);
     }
 
     if (efData) {
@@ -616,11 +622,14 @@ function updateEfChip(selectEl, group) {
 }
 
 function updateVehicleFuel(typeSelect) {
-    const fuelSel = typeSelect.closest('.entry-fields')?.querySelector('[name="p_vehicle_fuel[]"]');
-    if (!fuelSel) return;
-    const t = typeSelect.value;
-    if (t === 'car_diesel') {
-        fuelSel.querySelector('option[value="ron98"]') && (fuelSel.value = 'ron88');
+    const row = typeSelect.closest('.entry-row');
+    const chip = row?.querySelector('.ef-chip[data-ef-group="p_vehicle"]');
+    const efData = EF_DB.vehicle[typeSelect.value] || null;
+
+    if (chip) {
+        chip.innerHTML = efData
+            ? `${efData.ef} ${efData.unit}<br><small>${efData.ref}</small>`
+            : '—';
     }
 }
 
@@ -694,32 +703,29 @@ function calcPersonalAll() {
     let energy_rt = 0;
     rowPairs('p_energy_fuel','p_energy_qty').forEach(([fuel, qty]) => {
         const ef = getFuelEF(fuel);
-        if (ef) energy_rt += qty * ef.ef;
+        if (ef) energy_rt += qty * 12 * ef.ef;
     });
 
     let vehicle = 0;
-    rowTriples('p_vehicle_type','p_vehicle_fuel','p_vehicle_km').forEach(([type, fuel, km]) => {
-        const vEF = EF_DB.vehicle[type];
-        if (vEF) {
-            const efVal = vEF[fuel] !== undefined ? vEF[fuel] : (vEF.ron88 || 0);
-            vehicle += km * efVal;
-        }
+    rows('p_vehicle_type').forEach((typeEl, index) => {
+        const km = parseFloat(rows('p_vehicle_km')[index]?.value) || 0;
+        const ef = EF_DB.vehicle[typeEl.value];
+        if (ef) vehicle += km * 12 * ef.ef;
     });
 
-    const electricity = v('p_elec_kwh') * EF_DB.grid.household.ef;
+    const electricity = v('p_elec_kwh') * 12 * EF_DB.grid.household.ef;
 
     let transit = 0;
     document.querySelectorAll('[data-group="p_transit"]').forEach((row) => {
         const mode = row.querySelector('[name="p_transit_mode[]"]')?.value;
-        const pax = parseFloat(row.querySelector('[name="p_transit_pax[]"]')?.value) || 0;
+        const pax = parseFloat(row.querySelector('[name="p_transit_pax[]"]')?.value) || 1;
         const km = parseFloat(row.querySelector('[name="p_transit_km[]"]')?.value) || 0;
         const cabinClass = row.querySelector('[name="p_transit_class[]"]')?.value || 'economy';
-        const ef = getTransitEF(mode === 'plane' ? cabinClass : mode);
+        const ef = mode === 'plane' ? getFlightClassEF(cabinClass) : getTransitEF(mode);
         if (!ef) return;
 
-        transit += mode === 'plane'
-            ? pax * km * ef.ef
-            : pax * km * 12 * ef.ef;
+        // Perjalanan (bukan laju bulanan), sehingga tidak dikalikan 12.
+        transit += pax * km * ef.ef;
     });
 
     const flight = 0;
@@ -736,38 +742,41 @@ function calcPersonalAll() {
     return { energy_rt, vehicle, electricity, transit, flight, food, water, waste };
 }
 
+function distanceFactorForFuel(fuel) {
+    if (['solar_cn53','solar_cn51','solar_cn48','diesel','minyakbakar'].includes(fuel)) return 0.270;
+    if (['ron98','ron92','ron90','ron88'].includes(fuel)) return 0.210;
+
+    return 0;
+}
+
 function calcCompanyAll() {
     let stat = 0;
     rowPairs('c_stat_fuel','c_stat_qty').forEach(([fuel, qty]) => {
         const ef = getFuelEF(fuel);
-        if (ef) stat += qty * ef.ef;
+        if (ef) stat += qty * 12 * ef.ef;
     });
 
     let mobileFuel = 0;
     rowPairs('c_mobile_fuel_type','c_mobile_fuel_qty').forEach(([fuel, qty]) => {
         const ef = getFuelEF(fuel);
-        if (ef) mobileFuel += qty * ef.ef;
+        if (ef) mobileFuel += qty * 12 * ef.ef;
     });
 
     let mobileDist = 0;
     rowPairs('c_mobile_dist_fuel','c_mobile_dist_km').forEach(([fuel, km]) => {
-        let ef_km = 0;
-        if (['solar_cn53','solar_cn51','solar_cn48','diesel'].includes(fuel)) ef_km = 74.52;
-        else if (['ron98','ron92','ron90','ron88'].includes(fuel)) ef_km = 0.210;
-        mobileDist += km * ef_km;
+        mobileDist += km * 12 * distanceFactorForFuel(fuel);
     });
 
     const mobile = mobileFuel + mobileDist;
 
     let elec = 0;
-    rowPairs('c_elec_src','c_elec_kwh').forEach(([src, kwh]) => {
-        const ef = getGridEF(src);
-        if (ef) elec += kwh * ef.ef;
+    rows('c_elec_kwh').forEach((input) => {
+        elec += (parseFloat(input.value) || 0) * 12 * EF_DB.grid.jawa_bali.ef;
     });
 
     let flight = 0;
     rowTriples('c_flight_class','c_flight_pax','c_flight_km').forEach(([cls, pax, km]) => {
-        const ef = EF_DB.transit[cls];
+        const ef = getFlightClassEF(cls);
         if (ef) flight += pax * km * ef.ef;
     });
 
@@ -807,26 +816,26 @@ function buildScopeDetails(mode) {
             const fuel = row.querySelector('[name="p_energy_fuel[]"]')?.value;
             const qty = num(row.querySelector('[name="p_energy_qty[]"]'));
             const ef = getFuelEF(fuel);
-            if (ef) add('scope1', 'Energi rumah tangga', selectText(row.querySelector('[name="p_energy_fuel[]"]')), qty, `${ef.unit.split('/').pop()}`, ef.ef, qty * ef.ef);
+            if (ef) add('scope1', 'Energi rumah tangga', selectText(row.querySelector('[name="p_energy_fuel[]"]')), qty, `${ef.unit.split('/').pop()} / bulan`, ef.ef, qty * 12 * ef.ef);
         });
         document.querySelectorAll('[data-group="p_vehicle"]').forEach(row => {
             const typeEl = row.querySelector('[name="p_vehicle_type[]"]');
             const fuelEl = row.querySelector('[name="p_vehicle_fuel[]"]');
-            const type = typeEl?.value, fuel = fuelEl?.value, km = num(row.querySelector('[name="p_vehicle_km[]"]')) ;
-            const factor = EF_DB.vehicle[type]?.[fuel];
-            if (factor !== undefined) add('scope1', selectText(typeEl), `Bahan bakar: ${selectText(fuelEl)}`, km, 'km / bulan', factor, km * factor);
+            const km = num(row.querySelector('[name="p_vehicle_km[]"]'));
+            const ef = EF_DB.vehicle[typeEl?.value];
+            if (ef) add('scope1', selectText(typeEl), `Bahan bakar: ${selectText(fuelEl)}`, km, 'km / bulan', ef.ef, km * 12 * ef.ef);
         });
         const kwh = num(document.getElementById('p_elec_kwh'));
-        add('scope2', 'Listrik rumah tangga (Grid Jawa-Bali)', 'Listrik', kwh, 'kWh/bulan', EF_DB.grid.household.ef, kwh * EF_DB.grid.household.ef);
+        add('scope2', 'Listrik rumah tangga (Grid Jawa-Bali)', 'Listrik', kwh, 'kWh / bulan', EF_DB.grid.household.ef, kwh * 12 * EF_DB.grid.household.ef);
         document.querySelectorAll('[data-group="p_transit"]').forEach(row => {
             const modeEl = row.querySelector('[name="p_transit_mode[]"]');
             const modeValue = modeEl?.value;
-            const pax = num(row.querySelector('[name="p_transit_pax[]"]'));
+            const pax = num(row.querySelector('[name="p_transit_pax[]"]')) || 1;
             const km = num(row.querySelector('[name="p_transit_km[]"]'));
             const classEl = row.querySelector('[name="p_transit_class[]"]');
-            const ef = getTransitEF(modeValue === 'plane' ? (classEl?.value || 'economy') : modeValue);
-            const annualKm = km * pax * (modeValue === 'plane' ? 1 : 12);
-            if (ef) add('scope3', 'Transportasi', `${selectText(modeEl)}${modeValue === 'plane' ? ` (${selectText(classEl)})` : ''}`, annualKm, 'penumpang-km / tahun', ef.ef, annualKm * ef.ef, {
+            const ef = modeValue === 'plane' ? getFlightClassEF(classEl?.value || 'economy') : getTransitEF(modeValue);
+            const passengerKm = km * pax;
+            if (ef) add('scope3', 'Transportasi', `${selectText(modeEl)}${modeValue === 'plane' ? ` (${selectText(classEl)})` : ''}`, passengerKm, 'penumpang-km', ef.ef, passengerKm * ef.ef, {
                 input_type: modeValue,
                 transport_mode: modeValue,
                 transport_class: modeValue === 'plane' ? classEl?.value || null : null,
@@ -837,49 +846,62 @@ function buildScopeDetails(mode) {
             });
         });
         document.querySelectorAll('[data-group="p_food"]').forEach(row => {
-            const typeEl = row.querySelector('[name="p_food_type[]"]'), qty = num(row.querySelector('[name="p_food_kg[]"]')) * 12;
+            const typeEl = row.querySelector('[name="p_food_type[]"]');
+            const qty = num(row.querySelector('[name="p_food_kg[]"]'));
             const ef = getFoodEF(typeEl?.value);
-            if (ef) add('scope3', 'Konsumsi makanan', selectText(typeEl), qty, 'kg / bulan', ef.ef, qty * ef.ef);
+            if (ef) add('scope3', 'Konsumsi makanan', selectText(typeEl), qty, 'kg / bulan', ef.ef, qty * 12 * ef.ef);
         });
         const water = num(document.getElementById('p_water_m3'));
-        add('scope3', 'Penggunaan air', 'Air', water, 'm³ / bulan', EF_DB.water.ef, water * EF_DB.water.ef);
+        add('scope3', 'Penggunaan air', 'Air', water, 'm³ / bulan', EF_DB.water.ef, water * 12 * EF_DB.water.ef);
         const waste = num(document.getElementById('p_waste_kg'));
-        add('scope3', 'Pengelolaan limbah', 'Sampah', waste, 'kg / bulan', EF_DB.waste.ef, waste * EF_DB.waste.ef);
+        add('scope3', 'Pengelolaan limbah', 'Sampah', waste, 'kg / bulan', EF_DB.waste.ef, waste * 12 * EF_DB.waste.ef);
     } else {
         document.querySelectorAll('[data-group="c_stat"]').forEach(row => {
-            const fuelEl = row.querySelector('[name="c_stat_fuel[]"]'), qty = num(row.querySelector('[name="c_stat_qty[]"]'));
+            const fuelEl = row.querySelector('[name="c_stat_fuel[]"]');
+            const qty = num(row.querySelector('[name="c_stat_qty[]"]'));
             const ef = getFuelEF(fuelEl?.value);
-            if (ef) add('scope1', 'Pembakaran stasioner', selectText(fuelEl), qty, `${ef.unit.split('/').pop()} / bulan`, ef.ef, qty * ef.ef);
+            if (ef) add('scope1', 'Pembakaran stasioner', selectText(fuelEl), qty, `${ef.unit.split('/').pop()} / bulan`, ef.ef, qty * 12 * ef.ef);
         });
         document.querySelectorAll('[data-group="c_mobile_fuel"]').forEach(row => {
-            const fuelEl = row.querySelector('[name="c_mobile_fuel_type[]"]'), qty = num(row.querySelector('[name="c_mobile_fuel_qty[]"]'));
+            const fuelEl = row.querySelector('[name="c_mobile_fuel_type[]"]');
+            const qty = num(row.querySelector('[name="c_mobile_fuel_qty[]"]'));
             const ef = getFuelEF(fuelEl?.value);
-            if (ef) add('scope1', 'Kendaraan operasional (berdasarkan BBM)', selectText(fuelEl), qty, `${ef.unit.split('/').pop()} / bulan`, ef.ef, qty * ef.ef);
+            if (ef) add('scope1', 'Kendaraan operasional (berdasarkan BBM)', selectText(fuelEl), qty, `${ef.unit.split('/').pop()} / bulan`, ef.ef, qty * 12 * ef.ef);
         });
         document.querySelectorAll('[data-group="c_mobile_dist"]').forEach(row => {
-            const fuelEl = row.querySelector('[name="c_mobile_dist_fuel[]"]'), km = num(row.querySelector('[name="c_mobile_dist_km[]"]'));
-            const fuel = fuelEl?.value;
-            const ef = ['solar_cn53','solar_cn51','solar_cn48','diesel'].includes(fuel) ? .270 : (['ron98','ron92','ron90','ron88'].includes(fuel) ? .210 : 0);
-            if (ef) add('scope1', 'Kendaraan operasional (berdasarkan jarak)', selectText(fuelEl), km, 'km / bulan', ef, km * ef);
+            const fuelEl = row.querySelector('[name="c_mobile_dist_fuel[]"]');
+            const km = num(row.querySelector('[name="c_mobile_dist_km[]"]'));
+            const ef = distanceFactorForFuel(fuelEl?.value);
+            if (ef) add('scope1', 'Kendaraan operasional (berdasarkan jarak)', selectText(fuelEl), km, 'km / bulan', ef, km * 12 * ef);
         });
         document.querySelectorAll('[data-group="c_elec"]').forEach(row => {
-            const srcEl = row.querySelector('[name="c_elec_src[]"]'), qty = num(row.querySelector('[name="c_elec_kwh[]"]'));
-            const ef = getGridEF(srcEl?.value);
-            if (ef) add('scope2', 'Konsumsi listrik', selectText(srcEl), qty, 'kWh / bulan', ef.ef, qty * ef.ef);
+            const kwh = num(row.querySelector('[name="c_elec_kwh[]"]'));
+            add('scope2', 'Konsumsi listrik', 'Listrik PLN (Grid Jawa-Bali)', kwh, 'kWh / bulan', EF_DB.grid.jawa_bali.ef, kwh * 12 * EF_DB.grid.jawa_bali.ef);
         });
         document.querySelectorAll('[data-group="c_flight"]').forEach(row => {
-            const clsEl = row.querySelector('[name="c_flight_class[]"]'), pax = num(row.querySelector('[name="c_flight_pax[]"]')), km = num(row.querySelector('[name="c_flight_km[]"]'));
-            const ef = EF_DB.transit[clsEl?.value];
-            if (ef) add('scope3', 'Penerbangan dinas', `${selectText(clsEl)}; ${pax} penumpang`, km * pax, 'penumpang-km / bulan', ef.ef, km * pax * ef.ef);
+            const clsEl = row.querySelector('[name="c_flight_class[]"]');
+            const pax = num(row.querySelector('[name="c_flight_pax[]"]'));
+            const km = num(row.querySelector('[name="c_flight_km[]"]'));
+            const ef = getFlightClassEF(clsEl?.value);
+            const passengerKm = km * pax;
+            if (ef) add('scope3', 'Penerbangan dinas', `${selectText(clsEl)}; ${pax} penumpang`, passengerKm, 'penumpang-km', ef.ef, passengerKm * ef.ef, {
+                transport_mode: 'plane',
+                transport_class: clsEl?.value || null,
+                distance_km: km,
+                passengers: pax,
+            });
         });
         document.querySelectorAll('[data-group="c_hotel"]').forEach(row => {
-            const nights = num(row.querySelector('[name="c_hotel_nights[]"]')), rooms = num(row.querySelector('[name="c_hotel_rooms[]"]')), qty = nights * rooms;
-            add('scope3', 'Akomodasi hotel', `${rooms} kamar × ${nights} malam`, qty, 'kamar-malam / bulan', EF_DB.hotel.ef, qty * EF_DB.hotel.ef);
+            const nights = num(row.querySelector('[name="c_hotel_nights[]"]'));
+            const rooms = num(row.querySelector('[name="c_hotel_rooms[]"]'));
+            const qty = nights * rooms;
+            add('scope3', 'Akomodasi hotel', `${rooms} kamar × ${nights} malam`, qty, 'kamar-malam', EF_DB.hotel.ef, qty * EF_DB.hotel.ef);
         });
         document.querySelectorAll('[data-group="c_train"]').forEach(row => {
-            const clsEl = row.querySelector('[name="c_train_class[]"]'), km = num(row.querySelector('[name="c_train_km[]"]'));
+            const clsEl = row.querySelector('[name="c_train_class[]"]');
+            const km = num(row.querySelector('[name="c_train_km[]"]'));
             const ef = getTrainEF(clsEl?.value);
-            if (ef) add('scope3', 'Perjalanan kereta', selectText(clsEl), km, 'penumpang-km / bulan', ef.ef, km * ef.ef);
+            if (ef) add('scope3', 'Perjalanan kereta', selectText(clsEl), km, 'penumpang-km', ef.ef, km * ef.ef);
         });
     }
     return scopes;
@@ -1204,9 +1226,9 @@ window.saveCalculationToDatabase = function(e) {
             mode: 'personal',
             total_kg: totalKg,
             details: {
-                electricity: v('p_elec_kwh') * EF_DB.grid.household.ef,
-                water: v('p_water_m3') * EF_DB.water.ef,
-                waste: v('p_waste_kg') * EF_DB.waste.ef
+                electricity: v('p_elec_kwh') * 12 * EF_DB.grid.household.ef,
+                water: v('p_water_m3') * 12 * EF_DB.water.ef,
+                waste: v('p_waste_kg') * 12 * EF_DB.waste.ef
             }
         };
     }

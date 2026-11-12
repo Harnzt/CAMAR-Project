@@ -18,9 +18,21 @@
 
         .toolbar {
             display: flex;
-            justify-content: flex-end;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
             max-width: 960px;
             margin: 0 auto 16px;
+        }
+
+        .toolbar a {
+            color: #1f7a4d;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .toolbar a:hover {
+            text-decoration: underline;
         }
 
         .toolbar button {
@@ -140,6 +152,16 @@
             margin-top: 58px;
         }
 
+        .note {
+            border-top: 1px solid #d9eadf;
+            color: #527067;
+            font-size: 12px;
+            line-height: 1.6;
+            margin: 32px 0 0;
+            padding-top: 14px;
+            text-align: center;
+        }
+
         .signature {
             text-align: right;
         }
@@ -172,6 +194,7 @@
 </head>
 <body>
     <div class="toolbar">
+        <a href="{{ route('dashboard') }}">&larr; Kembali ke Dashboard</a>
         <button type="button" onclick="window.print()">Cetak / Simpan PDF</button>
     </div>
 
@@ -207,7 +230,7 @@
             </div>
             <div class="item">
                 <span>Pengembang Proyek</span>
-                <strong>{{ $order->project?->seller?->name ?? $order->project?->company_name ?? '-' }}</strong>
+                <strong>{{ $order->project?->company_name ?? '-' }}</strong>
             </div>
             <div class="item">
                 <span>Jumlah Offset</span>
@@ -239,6 +262,11 @@
                 </div>
             </div>
         </footer>
+
+        <p class="note">
+            Sertifikat ini diterbitkan secara elektronik oleh CAMAR dan sah tanpa tanda tangan basah.
+            Nomor sertifikat: {{ $order->certificate_number }}.
+        </p>
     </main>
 </body>
 </html>

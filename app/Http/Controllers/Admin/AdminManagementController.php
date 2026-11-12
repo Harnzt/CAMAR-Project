@@ -3,19 +3,19 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreAdminRequest;
+use App\Http\Requests\Admin\UpdateAdminPasswordRequest;
+use App\Http\Requests\Admin\UpdateAdminRequest;
+use App\Http\Requests\Admin\UpdateAdminStatusRequest;
 use App\Models\User;
 use App\Services\AdminAuditService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class AdminManagementController extends Controller
 {
-    public function __construct(private readonly AdminAuditService $audit)
-    {
-    }
+    public function __construct(private readonly AdminAuditService $audit) {}
 
     public function index(Request $request)
     {
@@ -42,14 +42,9 @@ class AdminManagementController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(StoreAdminRequest $request)
     {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in($this->manageableRoles())],
-            'password' => ['required', Password::min(8)],
-        ]);
+        $validated = $request->validated();
 
         $admin = User::create([
             ...$validated,
@@ -71,15 +66,11 @@ class AdminManagementController extends Controller
         return back()->with('success', "Akun {$admin->role_label} berhasil dibuat.");
     }
 
-    public function update(Request $request, User $admin)
+    public function update(UpdateAdminRequest $request, User $admin)
     {
-        $this->ensureManageableAccount($admin);
+        $this->authorize('manageAdministrator', $admin);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($admin->id)],
-            'role' => ['required', Rule::in($this->manageableRoles())],
-        ]);
+        $validated = $request->validated();
 
         $old = $admin->only(['name', 'email', 'role']);
         $admin->fill([
@@ -100,13 +91,11 @@ class AdminManagementController extends Controller
         return back()->with('success', 'Akun administrator berhasil diperbarui.');
     }
 
-    public function updateStatus(Request $request, User $admin)
+    public function updateStatus(UpdateAdminStatusRequest $request, User $admin)
     {
-        $this->ensureManageableAccount($admin);
+        $this->authorize('manageAdministrator', $admin);
 
-        $validated = $request->validate([
-            'status' => ['required', Rule::in(['verified', 'suspended'])],
-        ]);
+        $validated = $request->validated();
 
         $old = $admin->only(['status', 'suspended_at', 'suspension_reason']);
         $admin->update([
@@ -128,13 +117,11 @@ class AdminManagementController extends Controller
         return back()->with('success', 'Status administrator berhasil diperbarui.');
     }
 
-    public function updatePassword(Request $request, User $admin)
+    public function updatePassword(UpdateAdminPasswordRequest $request, User $admin)
     {
-        $this->ensureManageableAccount($admin);
+        $this->authorize('manageAdministrator', $admin);
 
-        $validated = $request->validate([
-            'password' => ['required', 'confirmed', Password::min(8)],
-        ]);
+        $validated = $request->validated();
 
         $admin->update(['password' => Hash::make($validated['password'])]);
 
@@ -149,7 +136,7 @@ class AdminManagementController extends Controller
 
     public function loginLogs(User $admin): JsonResponse
     {
-        $this->ensureManageableAccount($admin);
+        $this->authorize('manageAdministrator', $admin);
 
         $logs = $admin->adminLoginLogs()
             ->latest('logged_in_at')
@@ -170,7 +157,13 @@ class AdminManagementController extends Controller
 
     public function destroy(User $admin)
     {
-        $this->ensureManageableAccount($admin);
+        if ($admin->is(auth()->user())) {
+            return back()->withErrors([
+                'delete' => 'Anda tidak dapat menghapus akun sendiri.',
+            ]);
+        }
+
+        $this->authorize('manageAdministrator', $admin);
 
         $snapshot = $admin->only(['name', 'email', 'role', 'status']);
         $this->audit->log(
@@ -184,16 +177,10 @@ class AdminManagementController extends Controller
         return back()->with('success', 'Akun administrator berhasil dihapus.');
     }
 
-    private function ensureManageableAccount(User $admin): void
-    {
-        abort_unless(in_array($admin->role, $this->manageableRoles(), true), 404);
-    }
-
     private function manageableRoles(): array
     {
         return match (auth()->user()?->role) {
-            'super_admin' => ['admin'],
-            'admin' => ['auditor'],
+            'super_admin' => ['admin', 'auditor'],
             default => [],
         };
     }
@@ -211,12 +198,12 @@ class AdminManagementController extends Controller
 
     private function managedAccountLabel(): string
     {
-        return auth()->user()?->isSuperAdmin() ? 'Admin' : 'Auditor';
+        return 'Admin & Auditor';
     }
 
     private function deviceLabel(?string $userAgent): string
     {
-        if (!$userAgent) {
+        if (! $userAgent) {
             return '-';
         }
 

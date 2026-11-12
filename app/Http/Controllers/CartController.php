@@ -2,82 +2,118 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Cart\AddToCartRequest;
+use App\Http\Requests\Cart\UpdateCartRequest;
 use App\Models\Project;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
 class CartController extends Controller
 {
     public function index()
     {
         $cart = session()->get('cart', []);
-        $total = collect($cart)->sum(fn($i) => $i['price'] * $i['quantity']);
-        return view('main_page.projects.cart', compact('cart', 'total'));
-    }
-    public function mergeSessionCart()
-    {
-        $cart = session()->get('cart', []);
-        
-        // Jika session keranjang kosong, tidak perlu memproses apapun
-        if (empty($cart)) {
-            return;
-        }// fungsi ini cukup dibiarkan kosong agar tidak memicu error saat dipanggil AuthController.
-    }
 
-    public function add(Request $request)
-    {
-        $user = Auth::user();
+        if ($cart !== []) {
+            $projects = Project::query()
+                ->whereIn('id', array_keys($cart))
+                ->get()
+                ->keyBy('id');
 
-        if ($user?->isBuyer() && !$user->hasEmissionCalculation()) {
-            session()->flash(
-                'warning',
-                'Hitung emisi karbon Anda terlebih dahulu sebelum membeli atau menambahkan proyek ke keranjang.'
-            );
+            foreach ($cart as $id => $item) {
+                $project = $projects->get($id);
 
-            return response()->json([
-                'success'      => false,
-                'message'      => 'Anda belum memiliki kalkulasi emisi karbon.',
-                'redirect_url' => route('calculator'),
-            ], 403);
+                if (! $project || $project->verification_status !== 'approved') {
+                    unset($cart[$id]);
+
+                    continue;
+                }
+
+                $cart[$id]['name'] = $project->name;
+                $cart[$id]['image'] = $project->image;
+                $cart[$id]['price'] = $project->price_per_ton;
+                $cart[$id]['stock'] = $project->stock_available;
+            }
+
+            session()->put('cart', $cart);
         }
 
-        $request->validate([
-            'project_id' => 'required|exists:projects,id',
-            'quantity'   => 'required|integer|min:1',
-        ]);
+        $total = collect($cart)->sum(fn ($i) => $i['price'] * $i['quantity']);
 
+        return view('main_page.projects.cart', compact('cart', 'total'));
+    }
+
+    public function add(AddToCartRequest $request)
+    {
         $project = Project::approved()->findOrFail($request->project_id);
-        $cart    = session()->get('cart', []);
-        $pid     = $request->project_id;
+        $cart = session()->get('cart', []);
+        $pid = $request->project_id;
+        $quantity = (int) $request->quantity;
+        $existingQuantity = isset($cart[$pid]) ? (int) $cart[$pid]['quantity'] : 0;
+        $stock = (int) $project->stock_available;
+
+        if ($existingQuantity + $quantity > $stock) {
+            return response()->json([
+                'success' => false,
+                'message' => "Stok proyek \"{$project->name}\" hanya tersedia {$stock} ton.",
+            ], 422);
+        }
 
         if (isset($cart[$pid])) {
-            $cart[$pid]['quantity'] += $request->quantity;
+            $cart[$pid]['quantity'] = $existingQuantity + $quantity;
         } else {
             $cart[$pid] = [
                 'project_id' => $pid,
-                'name'       => $project->name,
-                'image'      => $project->image,
-                'price'      => $project->price_per_ton,
-                'quantity'   => $request->quantity,
+                'name' => $project->name,
+                'image' => $project->image,
+                'price' => $project->price_per_ton,
+                'stock' => $stock,
+                'quantity' => $quantity,
             ];
         }
+
+        $cart[$pid]['stock'] = $stock;
+        $cart[$pid]['price'] = $project->price_per_ton;
 
         session()->put('cart', $cart);
 
         return response()->json([
-            'success'    => true,
+            'success' => true,
             'cart_count' => count($cart),
-            'message'    => 'Berhasil ditambahkan ke keranjang.',
+            'message' => 'Berhasil ditambahkan ke keranjang.',
         ]);
     }
 
-    public function update(Request $request)
+    public function update(UpdateCartRequest $request)
     {
         $cart = session()->get('cart', []);
-        $id   = $request->id;
+        $id = $request->id;
 
         if (isset($cart[$id])) {
-            $cart[$id]['quantity'] = max(1, (int) $request->quantity);
+            $project = Project::query()->find($cart[$id]['project_id'] ?? $id);
+
+            if (! $project || $project->verification_status !== 'approved') {
+                unset($cart[$id]);
+                session()->put('cart', $cart);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Proyek tidak lagi tersedia.',
+                ], 422);
+            }
+
+            $quantity = (int) $request->quantity;
+            $stock = (int) $project->stock_available;
+
+            if ($quantity > $stock) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Stok proyek hanya tersedia {$stock} ton.",
+                ], 422);
+            }
+
+            $cart[$id]['quantity'] = $quantity;
+            $cart[$id]['stock'] = $stock;
+            $cart[$id]['price'] = $project->price_per_ton;
             session()->put('cart', $cart);
         }
 
@@ -96,6 +132,12 @@ class CartController extends Controller
     public function clear()
     {
         session()->forget('cart');
+
         return response()->json(['success' => true]);
+    }
+
+    public function count()
+    {
+        return response()->json(['count' => count(session()->get('cart', []))]);
     }
 }

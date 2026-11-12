@@ -133,7 +133,7 @@
                             @endif
                             
                             <div class="project-card__image">
-                                <img src="{{ asset('images/' . $project->image) }}" alt="{{ $project->name }}">
+                                <img src="{{ $project->image_url }}" alt="{{ $project->name }}">
                             </div>
 
                             <div class="project-card__body">

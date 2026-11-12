@@ -3,8 +3,7 @@
 // ====================================
 document.addEventListener('DOMContentLoaded', function() {
     loadEmissionData();
-    initializeLiveSearch();
-    initializeLiveSort();
+    initializeServerSort();
 });
 
 // ====================================
@@ -54,93 +53,14 @@ function loadEmissionData() {
 }
 
 // ====================================
-// 3. LIVE SEARCH
+// 3. SERVER-SIDE SORT FORM
 // ====================================
-function initializeLiveSearch() {
-    const searchInput = document.getElementById('search-input');
-    
-    if (searchInput) {
-        searchInput.addEventListener('input', function(e) {
-            const searchTerm = e.target.value.toLowerCase();
-            const allProjectCards = document.querySelectorAll('#projects-grid > div');
-           
-            allProjectCards.forEach(cardContainer => {
-                if (cardContainer.classList.contains('col-12')) return;
-
-                const titleEl = cardContainer.querySelector('.project-card__title');
-                const companyEl = cardContainer.querySelector('.project-card__company');
-                const categoryEl = cardContainer.querySelector('.project-card__category');
-
-                const title = titleEl ? titleEl.innerText.toLowerCase() : '';
-                const company = companyEl ? companyEl.innerText.toLowerCase() : '';
-                const category = categoryEl ? categoryEl.innerText.toLowerCase() : '';
-
-                if (title.includes(searchTerm) || company.includes(searchTerm) || category.includes(searchTerm)) {
-                    cardContainer.style.setProperty('display', 'block', 'important');
-                } else {
-                    cardContainer.style.setProperty('display', 'none', 'important');
-                }
-            });
-        });
-    }
-}
-
-// ====================================
-// 4. LIVE SORT
-// ====================================
-function initializeLiveSort() {
+function initializeServerSort() {
     const sortSelect = document.getElementById('sort-select');
-    
-    
-    if (sortSelect) {
-        const marketGrid = document.getElementById('projects-grid');
-        // Simpan urutan asli katalog proyek.
-        const originalMarketOrder = marketGrid ? Array.from(marketGrid.children) : [];
 
-        sortSelect.addEventListener('change', function(e) {
-            const sortBy = e.target.value;
-            
-            // Jika kembali ke 'relevant', kembalikan ke urutan asli database.
-            if (sortBy === 'relevant') {
-                if (marketGrid) originalMarketOrder.forEach(node => marketGrid.appendChild(node));
-                return;
-            }
-
-            // Fungsi helper untuk menyortir isi grid container
-            const sortGridElements = (container) => {
-                if (!container) return;
-                const cardsArray = Array.from(container.children);
-                
-                const validCards = cardsArray.filter(node => !node.classList.contains('col-12'));
-                
-                // Jangan sortir jika isinya adalah teks kosong/fallback
-                if (cardsArray.length === 1 && cardsArray[0].classList.contains('text-center')) return;
-
-                cardsArray.sort((a, b) => {
-                    const priceA_Text = a.querySelector('.project-card__price')?.innerText || '0';
-                    const priceA = parseInt(priceA_Text.replace(/[^0-9]/g, '')) || 0;
-                    
-                    const priceB_Text = b.querySelector('.project-card__price')?.innerText || '0';
-                    const priceB = parseInt(priceB_Text.replace(/[^0-9]/g, '')) || 0;
-
-                    const stockA_Text = a.querySelector('.project-card__capacity')?.innerText || '0';
-                    const stockA = parseInt(stockA_Text.replace(/[^0-9]/g, '')) || 0;
-
-                    const stockB_Text = b.querySelector('.project-card__capacity')?.innerText || '0';
-                    const stockB = parseInt(stockB_Text.replace(/[^0-9]/g, '')) || 0;
-
-                    if (sortBy === 'price-low') return priceA - priceB;
-                    if (sortBy === 'price-high') return priceB - priceA;
-                    if (sortBy === 'capacity') return stockB - stockA;
-                    
-                    return 0;
-                });
-
-                cardsArray.forEach(node => container.appendChild(node));
-            };
-
-            // Sortir katalog utama.
-            sortGridElements(marketGrid);
+    if (sortSelect && sortSelect.form) {
+        sortSelect.addEventListener('change', function() {
+            sortSelect.form.submit();
         });
     }
 }

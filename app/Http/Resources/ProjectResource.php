@@ -59,12 +59,12 @@ class ProjectResource extends JsonResource
 
     private function supportingDocuments(): array
     {
-        if (!$this->id || !$this->seller_id) {
+        if (! $this->id || ! $this->owner_id) {
             return [];
         }
 
         return DocumentVerification::query()
-            ->where('user_id', $this->seller_id)
+            ->where('user_id', $this->owner_id)
             ->whereIn('document_type', $this->projectDocumentTypes())
             ->get()
             ->mapWithKeys(function (DocumentVerification $document) {

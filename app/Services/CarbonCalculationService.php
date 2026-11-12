@@ -3,23 +3,31 @@
 namespace App\Services;
 
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
 class CarbonCalculationService
 {
+    public function __construct(private readonly AirportService $airports) {}
+
+    /**
+     * Faktor emisi lembar acuan yang sudah dikonversi ke satuan input.
+     *
+     * Nilai lembar acuan (Ton CO2/TJ = kg CO2/GJ) dikalikan nilai kalor:
+     * bensin 0,0334 GJ/L, diesel/solar 0,0373 GJ/L, LPG 0,04816 GJ/kg,
+     * batu bara 0,0198 GJ/kg, dan gas alam 0,0373 GJ/Nm3.
+     */
     private const FUEL_FACTORS = [
-        'solar_cn53' => 72.85, 'solar_cn51' => 72.93, 'solar_cn48' => 73.28,
-        'diesel' => 74.52, 'ron98' => 68.91, 'ron92' => 69.04,
-        'ron90' => 69.29, 'ron88' => 69.67, 'lpg' => 65.41,
-        'avtur' => 72.36, 'kerosene' => 72.43, 'minyakbakar' => 77.90,
-        'coal' => 99.718, 'naturalgas' => 57.600
+        'solar_cn53' => 2.626, 'solar_cn51' => 2.650, 'solar_cn48' => 2.673,
+        'diesel' => 2.779, 'ron98' => 2.310, 'ron92' => 2.305,
+        'ron90' => 2.309, 'ron88' => 2.315, 'lpg' => 3.150,
+        'avtur' => 2.549, 'kerosene' => 2.553, 'minyakbakar' => 3.100,
+        'coal_bit' => 1.974, 'natgas' => 2.150, 'cng' => 2.034,
+        'coal' => 1.974, 'naturalgas' => 2.150,
     ];
 
     private const GRID_FACTORS = [
-        'jawa_bali' => 0.80, // Disamakan dengan calculator.js (0.80)
-        'household' => 0.80, // Disamakan dengan calculator.js (0.80)
+        'jawa_bali' => 0.80,
+        'household' => 0.80,
     ];
 
     private const TRANSIT_FACTORS = [
@@ -27,7 +35,13 @@ class CarbonCalculationService
         'flight_int_long' => 0.1950, 'train' => 0.0370, 'bus' => 0.0890,
     ];
 
-    private const FLIGHT_FACTORS = [
+    /**
+     * Faktor dasar penerbangan (kg CO2e/pax-km) dan pengali kelas kabin
+     * sesuai lembar acuan: Ekonomi 1, Bisnis 1,5, First 2.
+     */
+    private const FLIGHT_BASE_FACTOR = 0.1330;
+
+    private const FLIGHT_CLASS_MULTIPLIERS = [
         'economy' => 1.0, 'business' => 1.5, 'first' => 2.0,
     ];
 
@@ -38,30 +52,21 @@ class CarbonCalculationService
     ];
 
     private const FOOD_FACTORS = [
-        'beef' => 209.9, 'poultry' => 20.1, 'fish' => 26.5, 'veg' => 1.0, 
+        'beef' => 209.9, 'poultry' => 20.1, 'fish' => 26.5, 'veg' => 1.0,
         'rice' => 8.8, 'egg' => 8.4, 'fruits' => 2.9, 'milk' => 4.8,
     ];
 
     private const VEHICLE_FACTORS = [
-        'car_petrol' => [
-            'ron98' => 68.91, 'ron92' => 69.04, 'ron90' => 69.29,
-            'ron88' => 69.67, 
-        ],
-        'car_diesel' => [
-            'ron98' => 68.91, 'ron92' => 69.04, 'ron90' => 69.29,
-            'ron88' => 69.67, 'diesel' => 74.52,
-        ],
-        'motorcycle' => [
-            'ron98' => 68.91, 'ron92' => 69.04, 'ron90' => 69.29,
-            'ron88' => 69.67, 
-        ],
+        'car_petrol' => 0.210,
+        'car_diesel' => 0.270,
+        'motorcycle' => 0.113,
     ];
 
-    private const WATER_FACTOR = 0.149; // Disamakan dengan calculator.js
+    private const WATER_FACTOR = 0.149;
 
-    private const WASTE_FACTOR = 0.52;
-    
-    private const LIMBAH_FACTOR = 0.272;  
+    private const WASTE_FACTOR = 0.4;
+
+    private const LIMBAH_FACTOR = 0.272;
 
     private const HOTEL_FACTOR = 49.37;
 
@@ -109,7 +114,7 @@ class CarbonCalculationService
         $vehicleFuel = $this->choice($data, 'vehicle_fuel');
         $vehicleFactor = $vehicleType === 'none'
             ? 0.0
-            : $this->nestedFactor(self::VEHICLE_FACTORS, $vehicleType, $vehicleFuel);
+            : $this->factor(self::VEHICLE_FACTORS, $vehicleType);
         $vehicle = $vehicleType === 'none'
             ? 0.0
             : $this->number($data, 'vehicle_km') * 12
@@ -122,11 +127,12 @@ class CarbonCalculationService
         $transitMode = $this->choice($data, 'transit_mode');
         $transitFactor = $transitMode === 'none'
             ? 0.0
-            : $this->factor(self::TRANSIT_FACTORS, $transitMode);
+            : $this->personalTransitFactor($data, $transitMode);
+        $transitKm = $this->number($data, 'transit_km');
+        $transitPax = $this->passengerCount($data, 'transit_pax');
         $transit = $transitMode === 'none'
             ? 0.0
-            : $this->number($data, 'transit_km')
-                * $transitFactor;
+            : $transitKm * $transitPax * $transitFactor;
 
         $foodType = $this->choice($data, 'food_type');
         $foodFactor = $foodType === 'none' ? 0.0 : $this->factor(self::FOOD_FACTORS, $foodType);
@@ -136,6 +142,7 @@ class CarbonCalculationService
                 * $foodFactor;
 
         $transitLabels = [
+            'plane' => 'Pesawat',
             'flight_dom' => 'Pesawat domestik',
             'flight_int_short' => 'Pesawat internasional jarak pendek',
             'flight_int_long' => 'Pesawat internasional jarak jauh',
@@ -203,8 +210,9 @@ class CarbonCalculationService
                     'activity' => $transitLabels[$transitMode] ?? 'Transportasi umum',
                     'input_type' => $transitMode,
                     'transport_mode' => $transitMode,
-                    'distance_km' => $this->number($data, 'transit_km'),
-                    'quantity' => $this->number($data, 'transit_km'),
+                    'transport_class' => $transitMode === 'plane' ? $this->choice($data, 'transit_class') : null,
+                    'distance_km' => $transitKm,
+                    'quantity' => $transitKm * $transitPax,
                     'unit' => 'penumpang-km',
                     'emission_factor' => $transitFactor,
                     'value_kg' => $transit,
@@ -248,44 +256,46 @@ class CarbonCalculationService
         $stationaryFuel = $this->choice($data, 'stationary_fuel');
         $stationary = $stationaryFuel === 'none'
             ? 0.0
-            : $this->number($data, 'stationary_qty')
+            : $this->number($data, 'stationary_qty') * 12
                 * $this->factor(self::FUEL_FACTORS, $stationaryFuel);
 
         $mobileFuel = $this->choice($data, 'mobile_fuel');
         $mobileFuelEmission = $mobileFuel === 'none'
             ? 0.0
-            : $this->number($data, 'mobile_fuel_qty')
+            : $this->number($data, 'mobile_fuel_qty') * 12
                 * $this->factor(self::FUEL_FACTORS, $mobileFuel);
 
         $distanceFuel = $this->choice($data, 'mobile_distance_fuel');
         $distanceFactor = in_array(
             $distanceFuel,
-            ['solar_cn53', 'solar_cn51', 'solar_cn48', 'diesel'],
+            ['solar_cn53', 'solar_cn51', 'solar_cn48', 'diesel', 'minyakbakar'],
             true
         ) ? 0.270 : (in_array(
             $distanceFuel,
             ['ron98', 'ron92', 'ron90', 'ron88'],
             true
         ) ? 0.210 : 0.0);
-        $mobileDistanceEmission = $this->number($data, 'mobile_km') * $distanceFactor;
+        $mobileDistanceEmission = $this->number($data, 'mobile_km') * 12 * $distanceFactor;
         $mobile = $mobileFuelEmission + $mobileDistanceEmission;
 
-        $grid = $this->choice($data, 'electricity_grid');
-        $electricity = $grid === 'none'
-            ? 0.0
-            : $this->number($data, 'electricity_kwh')
-                * $this->factor(self::GRID_FACTORS, $grid);
+        $grid = 'jawa_bali';
+        $electricity = $this->number($data, 'electricity_kwh')
+            * 12 * $this->factor(self::GRID_FACTORS, $grid);
 
         $flightClass = $this->choice($data, 'flight_class');
         $flightRoute = $flightClass === 'none'
             ? $this->emptyFlightRoute()
             : $this->flightRoute($data);
         $flightDistance = $flightRoute['distance_km'];
+        $flightFactor = $flightClass === 'none'
+            ? 0.0
+            : self::FLIGHT_BASE_FACTOR
+                * $this->factor(self::FLIGHT_CLASS_MULTIPLIERS, $flightClass);
         $flight = $flightClass === 'none'
             ? 0.0
             : $this->number($data, 'flight_pax')
                 * $flightDistance
-                * $this->factor(self::FLIGHT_FACTORS, $flightClass);
+                * $flightFactor;
 
         $hotel = $this->number($data, 'hotel_nights')
             * $this->number($data, 'hotel_rooms')
@@ -315,7 +325,7 @@ class CarbonCalculationService
                     'activity' => $stationaryFuel,
                     'input_type' => $stationaryFuel,
                     'quantity' => $this->number($data, 'stationary_qty'),
-                    'unit' => 'unit',
+                    'unit' => 'unit/bulan',
                     'emission_factor' => $stationaryFuel === 'none' ? 0 : $this->factor(self::FUEL_FACTORS, $stationaryFuel),
                     'value_kg' => $stationary,
                 ],
@@ -325,7 +335,7 @@ class CarbonCalculationService
                     'activity' => $mobileFuel,
                     'input_type' => $mobileFuel,
                     'quantity' => $this->number($data, 'mobile_fuel_qty'),
-                    'unit' => 'unit',
+                    'unit' => 'unit/bulan',
                     'emission_factor' => $mobileFuel === 'none' ? 0 : $this->factor(self::FUEL_FACTORS, $mobileFuel),
                     'value_kg' => $mobileFuelEmission,
                 ],
@@ -337,7 +347,7 @@ class CarbonCalculationService
                     'transport_mode' => 'operational_vehicle',
                     'distance_km' => $this->number($data, 'mobile_km'),
                     'quantity' => $this->number($data, 'mobile_km'),
-                    'unit' => 'km',
+                    'unit' => 'km/bulan',
                     'emission_factor' => $distanceFactor,
                     'value_kg' => $mobileDistanceEmission,
                 ],
@@ -346,11 +356,11 @@ class CarbonCalculationService
                 [
                     'label' => 'Konsumsi listrik',
                     'source' => 'Konsumsi listrik',
-                    'activity' => $grid,
+                    'activity' => 'Listrik PLN (Grid Jawa-Bali)',
                     'input_type' => $grid,
                     'quantity' => $this->number($data, 'electricity_kwh'),
-                    'unit' => 'kWh',
-                    'emission_factor' => $grid === 'none' ? 0 : $this->factor(self::GRID_FACTORS, $grid),
+                    'unit' => 'kWh/bulan',
+                    'emission_factor' => $this->factor(self::GRID_FACTORS, $grid),
                     'value_kg' => $electricity,
                 ],
             ],
@@ -368,7 +378,7 @@ class CarbonCalculationService
                     'distance_km' => $flightDistance,
                     'quantity' => $flightDistance * $this->number($data, 'flight_pax'),
                     'unit' => 'penumpang-km',
-                    'emission_factor' => $flightClass === 'none' ? 0 : $this->factor(self::FLIGHT_FACTORS, $flightClass),
+                    'emission_factor' => $flightFactor,
                     'pax' => $this->number($data, 'flight_pax'),
                     'passengers' => $this->number($data, 'flight_pax'),
                     'cabin_class' => $flightClass,
@@ -443,13 +453,26 @@ class CarbonCalculationService
         return $factors[$key];
     }
 
-    private function nestedFactor(array $factors, string $first, string $second): float
+    private function personalTransitFactor(array $data, string $mode): float
     {
-        if (! isset($factors[$first]) || ! array_key_exists($second, $factors[$first])) {
-            throw new InvalidArgumentException('Kombinasi kendaraan dan bahan bakar tidak tersedia.');
+        if ($mode === 'plane') {
+            $class = $this->choice($data, 'transit_class');
+            if ($class === 'none') {
+                $class = 'economy';
+            }
+
+            return self::FLIGHT_BASE_FACTOR
+                * $this->factor(self::FLIGHT_CLASS_MULTIPLIERS, $class);
         }
 
-        return $factors[$first][$second];
+        return $this->factor(self::TRANSIT_FACTORS, $mode);
+    }
+
+    private function passengerCount(array $data, string $key): float
+    {
+        $value = $this->number($data, $key);
+
+        return $value > 0 ? $value : 1.0;
     }
 
     private function flightRoute(array $data): array
@@ -468,18 +491,14 @@ class CarbonCalculationService
             throw new InvalidArgumentException('Bandara asal dan tujuan penerbangan wajib diisi.');
         }
 
-        if (! Schema::hasTable('airports_data')) {
+        if (! $this->airports->hasData()) {
             throw new InvalidArgumentException('Data bandara belum tersedia pada database CAMAR.');
         }
 
         $origin = $this->resolveAirportCode($originInput);
         $destination = $this->resolveAirportCode($destinationInput);
 
-        $airports = DB::table('airports_data')
-            ->select('iata_code', 'name', 'latitude_deg', 'longitude_deg')
-            ->whereIn('iata_code', [$origin, $destination])
-            ->get()
-            ->keyBy(fn (object $airport): string => strtoupper((string) $airport->iata_code));
+        $airports = $this->airports->findByIataCodes([$origin, $destination]);
 
         foreach ([$origin, $destination] as $code) {
             if (! $airports->has($code)) {
@@ -515,7 +534,7 @@ class CarbonCalculationService
             return strtoupper($matches[1]);
         }
 
-        $normalised = $this->normaliseAirportSearch($value);
+        $normalised = $this->airports->normalise($value);
         if (isset(self::AIRPORT_PLACE_ALIASES[$normalised])) {
             return self::AIRPORT_PLACE_ALIASES[$normalised];
         }
@@ -528,22 +547,7 @@ class CarbonCalculationService
             throw new InvalidArgumentException("Nama bandara atau daerah '{$input}' belum dikenali.");
         }
 
-        $query = DB::table('airports_data')
-            ->select('iata_code', 'name')
-            ->whereNotNull('iata_code')
-            ->where('iata_code', '<>', '');
-        foreach (array_slice($terms, 0, 5) as $term) {
-            $query->where('name', 'like', "%{$term}%");
-        }
-
-        $airport = $query->limit(10)->get()
-            ->sortBy(function (object $candidate) use ($normalised): string {
-                $candidateName = $this->normaliseAirportSearch((string) $candidate->name);
-                $exactRank = $candidateName === $normalised ? 0 : 1;
-
-                return sprintf('%d-%05d', $exactRank, strlen($candidateName));
-            })
-            ->first();
+        $airport = $this->airports->findBestNameMatch($normalised, $terms);
 
         if (! $airport) {
             throw new InvalidArgumentException(
@@ -552,19 +556,6 @@ class CarbonCalculationService
         }
 
         return strtoupper((string) $airport->iata_code);
-    }
-
-    private function normaliseAirportSearch(string $value): string
-    {
-        $normalised = strtolower(trim($value));
-        $normalised = preg_replace('/[^\pL\pN]+/u', ' ', $normalised) ?? $normalised;
-        $terms = preg_split('/\s+/', $normalised) ?: [];
-        $ignored = ['bandara', 'airport', 'internasional', 'international'];
-
-        return implode(' ', array_values(array_filter(
-            $terms,
-            fn (string $term): bool => $term !== '' && ! in_array($term, $ignored, true)
-        )));
     }
 
     private function optionalText(array $data, string $key): ?string

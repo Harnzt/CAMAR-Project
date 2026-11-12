@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateProjectVerificationRequest;
 use App\Models\DocumentVerification;
 use App\Models\Project;
 use App\Services\AdminAuditService;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class ProjectVerificationController extends Controller
 {
@@ -18,13 +18,11 @@ class ProjectVerificationController extends Controller
         'mrv_report' => 'Laporan MRV',
     ];
 
-    public function __construct(private readonly AdminAuditService $audit)
-    {
-    }
+    public function __construct(private readonly AdminAuditService $audit) {}
 
     public function index(Request $request)
     {
-        $query = Project::with('seller');
+        $query = Project::query();
 
         if ($request->filled('status')) {
             $query->where('verification_status', $request->status);
@@ -45,7 +43,7 @@ class ProjectVerificationController extends Controller
 
     public function show(Project $project)
     {
-        $project->load(['seller', 'reviewer']);
+        $project->load(['reviewer']);
 
         $documents = DocumentVerification::query()
             ->with('reviewer')
@@ -70,15 +68,11 @@ class ProjectVerificationController extends Controller
             ->all();
     }
 
-    public function update(Request $request, Project $project)
+    public function update(UpdateProjectVerificationRequest $request, Project $project)
     {
-        $validated = $request->validate([
-            'verification_status' => [
-                'required',
-                Rule::in(['pending', 'approved', 'rejected', 'revision_required']),
-            ],
-            'notes' => ['nullable', 'string', 'max:3000'],
-        ]);
+        $this->authorize('verify', Project::class);
+
+        $validated = $request->validated();
 
         if (in_array($validated['verification_status'], ['rejected', 'revision_required'], true)
             && blank($validated['notes'])) {

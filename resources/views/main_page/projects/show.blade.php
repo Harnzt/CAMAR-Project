@@ -27,7 +27,7 @@
             </div>
 
             <div class="project-hero" id="heroImage">
-                <img src="{{ asset('images/' . $project->image) }}" alt="{{ $project->name }}" id="heroImg">
+                <img src="{{ $project->image_url }}" alt="{{ $project->name }}" id="heroImg">
                 <div class="hero-overlay"></div>
 
                 <div class="hero-badge">
@@ -39,7 +39,7 @@
             </div>
 
             <div class="project-gallery">
-                <div class="thumb-item active"><img src="{{ asset('images/' . $project->image) }}" alt="Thumbnail 1"></div>
+                <div class="thumb-item active"><img src="{{ $project->image_url }}" alt="Thumbnail 1"></div>
                 @if(!empty($project->gallery_images))
                     @foreach(json_decode($project->gallery_images) as $index => $img)
                         <div class="thumb-item"><img src="{{ asset('images/' . $img) }}" alt="Thumbnail {{ $index + 2 }}"></div>
@@ -135,49 +135,55 @@
 
                 {{-- HANYA AKUN BUYER YANG DAPAT MELIHAT SELECTION JUMLAH & TOMBOL AKSI BELI --}}
                 @if(Auth::check() && Auth::user()->role === 'buyer')
-                    <div class="qty-wrapper">
-                        <div class="qty-label">Jumlah ton CO₂ yang ingin di-offset</div>
-                        <div class="qty-row">
-                            <div class="qty-stepper">
-                                <button class="qty-btn" id="qtyMinus" aria-label="Kurangi">−</button>
-                                <input type="number" class="qty-input" id="qtyInput"
-                                       value="1" min="1"
-                                       max="{{ $project->stock_available ?? 9999 }}"
-                                       aria-label="Jumlah ton">
-                                <button class="qty-btn" id="qtyPlus" aria-label="Tambah">+</button>
+                    @if($project->stock_available > 0)
+                        <div class="qty-wrapper">
+                            <div class="qty-label">Jumlah ton CO₂ yang ingin di-offset</div>
+                            <div class="qty-row">
+                                <div class="qty-stepper">
+                                    <button class="qty-btn" id="qtyMinus" aria-label="Kurangi">−</button>
+                                    <input type="number" class="qty-input" id="qtyInput"
+                                           value="1" min="1"
+                                           max="{{ $project->stock_available }}"
+                                           aria-label="Jumlah ton">
+                                    <button class="qty-btn" id="qtyPlus" aria-label="Tambah">+</button>
+                                </div>
+                                <span class="qty-total" id="qtyTotal">
+                                    = Rp {{ number_format($project->price_per_ton, 0, ',', '.') }}
+                                </span>
                             </div>
-                            <span class="qty-total" id="qtyTotal">
-                                = Rp {{ number_format($project->price_per_ton, 0, ',', '.') }}
-                            </span>
+
+                            <div class="emission-equiv" id="emissionEquiv">
+                                <span class="eq-icon">🍃</span>
+                                <span>Setara dengan emisi dari
+                                    <strong id="equivText">2× PP Perjalanan Jakarta – Surabaya </strong>
+                                </span>
+                            </div>
                         </div>
 
-                        <div class="emission-equiv" id="emissionEquiv">
-                            <span class="eq-icon">🍃</span>
-                            <span>Setara dengan emisi dari 
-                                <strong id="equivText">2× PP Perjalanan Jakarta – Surabaya </strong>
-                            </span>
-                        </div>
-                    </div>
+                        <div class="pc-actions">
+                            <div class="buy-now-wrapper">
+                                <input type="hidden" id="buyProjectId" value="{{ $project->id }}">
+                                <input type="hidden" id="buyQty" value="1">
 
-                    <div class="pc-actions">
-                        <div class="buy-now-wrapper">
-                            <input type="hidden" id="buyProjectId" value="{{ $project->id }}">
-                            <input type="hidden" id="buyQty" value="1"> 
-                            
-                            <button type="button" id="btnBuyNowInstant" class="btn btn-primary" style="width:100%">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px; margin-right:5px; display:inline-block; vertical-align:middle;">
-                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-                                </svg>
-                                Beli &amp; Offset Sekarang
+                                <button type="button" id="btnBuyNowInstant" class="btn btn-primary" style="width:100%">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px; margin-right:5px; display:inline-block; vertical-align:middle;">
+                                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                                    </svg>
+                                    Beli &amp; Offset Sekarang
+                                </button>
+                            </div>
+
+                            <button class="btn btn-secondary" id="addToCartBtn" data-project-id="{{ $project->id }}">
+                                Tambah ke Keranjang
                             </button>
                         </div>
-
-                        <button class="btn btn-secondary" id="addToCartBtn" data-project-id="{{ $project->id }}">
-                            Tambah ke Keranjang
-                        </button>
-                    </div>
+                    @else
+                        <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
+                            <p style="margin:0; font-size:14px; color:#5a6b5c;">Stok kredit proyek ini sedang habis. Silakan pilih proyek lain yang masih tersedia.</p>
+                        </div>
+                    @endif
                 @else
-                    {{-- TAMPILAN INFORMASI UNTUK SELLER ATAU TAMU --}}
+                    {{-- TAMPILAN INFORMASI UNTUK TAMU --}}
                     <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
 
                             <p style="margin:0; font-size:14px; color:#5a6b5c;">🔑 Silakan <a href="{{ route('login') }}" style="color:#0066cc; text-decoration:underline; font-weight:600;">Login sebagai Buyer</a> untuk melakukan pembelian kredit karbon.</p>

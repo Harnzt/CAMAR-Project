@@ -19,9 +19,10 @@ class HomeController extends Controller
                 'carbon_available_ton' => (int) (clone $approvedProjects)
                     ->sum('stock_available'),
                 'partner_count' => (clone $approvedProjects)
-                    ->whereNotNull('seller_id')
+                    ->whereNotNull('company_name')
+                    ->where('company_name', '<>', '')
                     ->distinct()
-                    ->count('seller_id'),
+                    ->count('company_name'),
             ],
             'latest_projects' => ProjectResource::collection(
                 (clone $approvedProjects)

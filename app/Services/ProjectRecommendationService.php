@@ -296,7 +296,7 @@ class ProjectRecommendationService
         }
 
         if ((float) $project->price_per_ton <= $targetPrice) {
-            $reasons[] = 'Harga per ton berada dalam estimasi anggaran offset Anda.';
+            $reasons[] = 'Harga per ton berada dalam estimasi biaya offset dari kalkulasi terakhir Anda.';
         }
 
         if ((float) $project->stock_available >= $neededTon) {

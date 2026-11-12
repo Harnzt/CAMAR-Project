@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Calculator\StoreCalculationRequest;
 use App\Models\EmissionCalculation;
+use App\Services\AirportService;
 use App\Services\ProjectRecommendationService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class CalculatorController extends Controller
 {
     public function __construct(
-        private readonly ProjectRecommendationService $recommendationService
+        private readonly ProjectRecommendationService $recommendationService,
+        private readonly AirportService $airports,
     ) {}
 
     public function show()
@@ -22,7 +23,7 @@ class CalculatorController extends Controller
 
     public function airports(Request $request)
     {
-        if (! Schema::hasTable('airports_data')) {
+        if (! $this->airports->hasData()) {
             return response()->json([]);
         }
 
@@ -33,82 +34,14 @@ class CalculatorController extends Controller
             return response()->json([]);
         }
 
-        $normalisedSearch = mb_strtolower($search);
-        $cacheKey = 'airport_search:'.$limit.':'.md5($normalisedSearch);
-
-        $airports = Cache::remember($cacheKey, now()->addHours(6), function () use ($search, $limit) {
-            $iataSearch = strtoupper($search).'%';
-            $nameSearch = '%'.$search.'%';
-
-            return DB::table('airports_data')
-                ->select('id', 'name', 'latitude_deg', 'longitude_deg', 'iata_code')
-                ->whereNotNull('iata_code')
-                ->where('iata_code', '<>', '')
-                ->where(function ($query) use ($iataSearch, $nameSearch) {
-                    $query->where('iata_code', 'like', $iataSearch)
-                        ->orWhere('name', 'like', $nameSearch);
-                })
-                ->orderByRaw('CASE WHEN iata_code LIKE ? THEN 0 ELSE 1 END', [$iataSearch])
-                ->orderBy('iata_code')
-                ->limit($limit)
-                ->get()
-                ->map(fn ($airport) => [
-                    'id' => (int) $airport->id,
-                    'name' => $airport->name,
-                    'latitude_deg' => (float) $airport->latitude_deg,
-                    'longitude_deg' => (float) $airport->longitude_deg,
-                    'iata_code' => strtoupper((string) $airport->iata_code),
-                    'display' => strtoupper((string) $airport->iata_code).' - '.$airport->name,
-                ])
-                ->values()
-                ->all();
-        });
-
-        return response()->json($airports);
+        return response()->json($this->airports->search($search, $limit));
     }
 
-    public function store(Request $request)
+    public function store(StoreCalculationRequest $request)
     {
         try {
             $user = $request->user();
-            $validated = $request->validate([
-                'mode' => ['nullable', 'in:personal,company'],
-                'total_kg' => ['required', 'numeric', 'min:0.0001'],
-                'details' => ['required', 'array'],
-                'details.*' => ['nullable', 'numeric', 'min:0'],
-                'scope_details' => ['nullable', 'array'],
-                'scope_details.scope1' => ['nullable', 'array'],
-                'scope_details.scope2' => ['nullable', 'array'],
-                'scope_details.scope3' => ['nullable', 'array'],
-                'scope_details.scope1.*.source' => ['required_with:scope_details.scope1.*', 'string', 'max:150'],
-                'scope_details.scope1.*.activity' => ['required_with:scope_details.scope1.*', 'string', 'max:255'],
-                'scope_details.scope1.*.quantity' => ['required_with:scope_details.scope1.*', 'numeric', 'min:0'],
-                'scope_details.scope1.*.unit' => ['required_with:scope_details.scope1.*', 'string', 'max:80'],
-                'scope_details.scope1.*.emission_factor' => ['required_with:scope_details.scope1.*', 'numeric', 'min:0'],
-                'scope_details.scope1.*.value_kg' => ['required_with:scope_details.scope1.*', 'numeric', 'min:0'],
-                'scope_details.scope2.*.source' => ['required_with:scope_details.scope2.*', 'string', 'max:150'],
-                'scope_details.scope2.*.activity' => ['required_with:scope_details.scope2.*', 'string', 'max:255'],
-                'scope_details.scope2.*.quantity' => ['required_with:scope_details.scope2.*', 'numeric', 'min:0'],
-                'scope_details.scope2.*.unit' => ['required_with:scope_details.scope2.*', 'string', 'max:80'],
-                'scope_details.scope2.*.emission_factor' => ['required_with:scope_details.scope2.*', 'numeric', 'min:0'],
-                'scope_details.scope2.*.value_kg' => ['required_with:scope_details.scope2.*', 'numeric', 'min:0'],
-                'scope_details.scope3.*.source' => ['required_with:scope_details.scope3.*', 'string', 'max:150'],
-                'scope_details.scope3.*.activity' => ['required_with:scope_details.scope3.*', 'string', 'max:255'],
-                'scope_details.scope3.*.quantity' => ['required_with:scope_details.scope3.*', 'numeric', 'min:0'],
-                'scope_details.scope3.*.unit' => ['required_with:scope_details.scope3.*', 'string', 'max:80'],
-                'scope_details.scope3.*.emission_factor' => ['required_with:scope_details.scope3.*', 'numeric', 'min:0'],
-                'scope_details.scope3.*.value_kg' => ['required_with:scope_details.scope3.*', 'numeric', 'min:0'],
-                'scope_details.*.*.input_type' => ['nullable', 'string', 'max:100'],
-                'scope_details.*.*.transport_mode' => ['nullable', 'string', 'max:80'],
-                'scope_details.*.*.transport_class' => ['nullable', 'string', 'max:80'],
-                'scope_details.*.*.distance_km' => ['nullable', 'numeric', 'min:0'],
-                'scope_details.*.*.origin' => ['nullable', 'string', 'max:150'],
-                'scope_details.*.*.origin_name' => ['nullable', 'string', 'max:255'],
-                'scope_details.*.*.destination' => ['nullable', 'string', 'max:150'],
-                'scope_details.*.*.destination_name' => ['nullable', 'string', 'max:255'],
-                'scope_details.*.*.passengers' => ['nullable', 'numeric', 'min:0'],
-                'scope_details.*.*.cabin_class' => ['nullable', 'string', 'max:80'],
-            ]);
+            $validated = $request->validated();
 
             $mode = $validated['mode'] ?? 'personal';
             $details = collect($validated['details'])

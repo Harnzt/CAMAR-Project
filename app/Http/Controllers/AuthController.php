@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\DashboardUpdated;
+use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\RegisterRequest;
+use App\Models\AdminLoginLog;
+use App\Models\DocumentVerification;
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rules\Password;
-use App\Http\Controllers\CartController;
-use App\Models\DocumentVerification;
-use App\Models\AdminLoginLog;
 
 class AuthController extends Controller
 {
@@ -21,80 +22,36 @@ class AuthController extends Controller
     }
 
     // REGISTER — Process
-    public function register(Request $request)
+    public function register(RegisterRequest $request)
     {
-        // ----------------------------------------------------------
-        // 1. VALIDASI (semua pengguna)
-        // ----------------------------------------------------------
-        $commonRules = [
-            'role'             => 'required|in:buyer',
-            'account_category' => 'required|in:company,personal',
-            'password'         => ['required', 'min:8'],
-            'confirm_password' => 'required|same:password',
-            'address'          => 'required|string|max:500',
-            'phone'            => 'required|string|max:20',
-            'email'            => 'required|email|unique:users,email',
-        ];
-
-        // ----------------------------------------------------------
-        // 2. VALIDASI ROLE — Company vs Personal
-        // ----------------------------------------------------------
         $category = $request->input('account_category');
-
-        if ($category === 'company') {
-            $categoryRules = [
-                'company_name'  => 'required|string|max:255',
-
-                'full_name'     => 'required|string|max:50',
-                'position'      => 'required|string|max:50',
-                'industry'      => 'required|string|max:50',
-                // Dokumen wajib company
-                'akta'          => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
-                'npwp'          => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
-                'nib'           => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
-                // optional
-                'iso'           => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
-            ];
-        } else {
-            // personal
-            $categoryRules = [
-                'name'  => 'required|string|max:50',
-                // 'email' => 'required|email|unique:users,email',
-                'npwp'  => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
-                'job_title' => 'required|string|max:50',
-            ];
-        }
-
         $role = $request->input('role');
 
-        // Gabungkan semua rules dan validasi
-        $request->validate(array_merge($commonRules, $categoryRules));
-
         // ----------------------------------------------------------
-        // 4. SIMPAN USER
+        // SIMPAN USER
         // ----------------------------------------------------------
-        $user = new User();
+        $user = new User;
 
         // Field berdasarkan category
         if ($category === 'company') {
-            $user->name         = $request->full_name;
+            $user->name = $request->full_name;
             // $user->email        = $request->company_email;
             $user->company_name = $request->company_name;
-            $user->position     = $request->position;
-            $user->industry     = $request->industry;
+            $user->position = $request->position;
+            $user->industry = $request->industry;
         } else {
-            $user->name      = $request->name;
+            $user->name = $request->name;
             $user->job_title = $request->job_title;
         }
 
         // Field bersama
-        $user->email     = $request->email;
-        $user->password         = Hash::make($request->password);
-        $user->role             = $role;
+        $user->email = $request->email;
+        $user->password = Hash::make($request->password);
+        $user->role = $role;
         $user->account_category = $category;
-        $user->phone            = $request->phone;
-        $user->address          = $request->address;
-        $user->status           = 'pending'; // Akun menunggu verifikasi admin
+        $user->phone = $request->phone;
+        $user->address = $request->address;
+        $user->status = 'pending'; // Akun menunggu verifikasi admin
 
         // ----------------------------------------------------------
         // 5. FOTO PROFIL (base64 dari cropper, optional)
@@ -132,9 +89,8 @@ class AuthController extends Controller
             }
         }
 
-
         // Simpan path dokumen sebagai JSON di kolom documents
-        if (!empty($documents)) {
+        if (! empty($documents)) {
             $user->documents = $documents;
             $user->save();
 
@@ -149,9 +105,9 @@ class AuthController extends Controller
         // ----------------------------------------------------------
         // 7. BROADCAST & REDIRECT
         // ----------------------------------------------------------
-        \App\Events\DashboardUpdated::dispatch([
+        DashboardUpdated::dispatch([
             'type' => 'new_user',
-            'message' => 'Pengguna baru mendaftar: ' . $user->name
+            'message' => 'Pengguna baru mendaftar: '.$user->name,
         ]);
 
         return redirect()->route('login')->with('success', 'Akun berhasil dibuat! Akun Anda sedang menunggu verifikasi admin dalam 1-2 hari kerja.');
@@ -164,17 +120,14 @@ class AuthController extends Controller
     }
 
     // LOGIN — Process
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        $credentials = $request->validate([
-            'email'    => 'required|email',
-            'password' => 'required',
-        ]);
-        
-        if (Auth::attempt($credentials)) {
+        if (Auth::attempt($request->validated())) {
             $request->session()->regenerate();
 
-            if (Auth::user()->isSuspended()) {
+            /** @var User $user */
+            $user = Auth::user();
+            if ($user->isSuspended()) {
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
@@ -184,9 +137,9 @@ class AuthController extends Controller
                 ])->onlyInput('email');
             }
 
-            if (Auth::user()->isAdministrator()) {
+            if ($user->isAdministrator()) {
                 $loginLog = AdminLoginLog::create([
-                    'admin_id' => Auth::id(),
+                    'admin_id' => $user->id,
                     'session_id' => $request->session()->getId(),
                     'ip_address' => $request->ip(),
                     'user_agent' => $request->userAgent(),
@@ -194,10 +147,6 @@ class AuthController extends Controller
                 ]);
                 $request->session()->put('admin_login_log_id', $loginLog->id);
             }
-
-            // FIX #2: Merge cart dari session (guest) ke DB setelah login
-            // Sehingga produk yang ditambahkan sebelum login tidak hilang.
-            //app(CartController::class)->mergeSessionCart();
 
             // Hapus intended dashboard path agar admin diarahkan ke panel administrasi.
             $intended = $request->session()->get('url.intended');
@@ -210,14 +159,15 @@ class AuthController extends Controller
                 default => route('dashboard'),
             });
         }
-        return back()->withErrors(['loginError' => 'Email atau password tidak sesuai.',])->onlyInput('email');
+
+        return back()->withErrors(['loginError' => 'Email atau password tidak sesuai.'])->onlyInput('email');
     }
 
     // LOGOUT
     public function logout(Request $request)
     {
+        /** @var User $user */
         $user = Auth::user();
-
         if ($user?->isAdministrator()) {
             AdminLoginLog::query()
                 ->where('admin_id', $user->id)
@@ -230,6 +180,7 @@ class AuthController extends Controller
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
         return redirect()->route('login')->with('success', 'Berhasil logout.');
     }
 
@@ -237,8 +188,8 @@ class AuthController extends Controller
     private function uploadDocument($file, int $userId, string $docType): string
     {
         $extension = $file->getClientOriginalExtension();
-        $fileName  = "{$docType}_{$userId}_" . time() . ".{$extension}";
-        $path      = $file->storeAs("documents/{$userId}", $fileName, 'private');
+        $fileName = "{$docType}_{$userId}_".time().".{$extension}";
+        $path = $file->storeAs("documents/{$userId}", $fileName, 'private');
 
         return $path;
     }
@@ -246,7 +197,7 @@ class AuthController extends Controller
     // HELPER: Simpan foto profil dari base64 (Cropper.js output)
     private function saveBase64Image(string $base64String, string $folder): string
     {
-        if (!str_contains($base64String, ',')) {
+        if (! str_contains($base64String, ',')) {
             return '';
         }
 
@@ -260,9 +211,9 @@ class AuthController extends Controller
             $extension = 'webp';
         }
 
-        $decoded  = base64_decode($data);
-        $fileName = uniqid('photo_', true) . '.' . $extension;
-        $path     = "{$folder}/{$fileName}";
+        $decoded = base64_decode($data);
+        $fileName = uniqid('photo_', true).'.'.$extension;
+        $path = "{$folder}/{$fileName}";
 
         Storage::disk('public')->put($path, $decoded);
 

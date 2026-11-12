@@ -1,0 +1,223 @@
+<?php
+
+use App\Models\EmissionCalculation;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
+
+uses(RefreshDatabase::class);
+
+function createCatalogTestProject(array $attributes = []): Project
+{
+    return Project::create(array_merge([
+        'name' => 'Proyek Hutan Uji',
+        'company_name' => 'PT Hutan Uji',
+        'category' => 'Forestry & Nature-Based',
+        'location' => 'Kalimantan Tengah',
+        'duration_months' => 24,
+        'price_per_ton' => 150000,
+        'stock_available' => 50,
+        'co2_per_year' => 500,
+        'description' => 'Proyek hutan uji untuk katalog.',
+        'verification_status' => 'approved',
+    ], $attributes));
+}
+
+function createCatalogTestBuyer(string $email = 'buyer-catalog@example.test'): User
+{
+    return User::create([
+        'name' => 'Buyer Katalog',
+        'email' => $email,
+        'password' => 'password',
+        'role' => 'buyer',
+        'account_category' => 'personal',
+        'status' => 'verified',
+    ]);
+}
+
+function createCatalogTestAdmin(): User
+{
+    return User::create([
+        'name' => 'Admin Katalog',
+        'email' => 'admin-catalog@example.test',
+        'password' => 'password',
+        'role' => 'admin',
+        'account_category' => 'personal',
+        'status' => 'verified',
+    ]);
+}
+
+function catalogProjectPayload(array $attributes = []): array
+{
+    return array_merge([
+        'name' => 'Proyek Baru Katalog',
+        'company_name' => 'PT Baru Katalog',
+        'category' => 'Renewable Energy',
+        'location' => 'Jawa Barat',
+        'duration_months' => 12,
+        'price_per_ton' => 100000,
+        'stock_available' => 25,
+        'description' => 'Deskripsi proyek baru.',
+    ], $attributes);
+}
+
+test('project catalog searches server side and hides projects without stock', function () {
+    $match = createCatalogTestProject([
+        'name' => 'Mangrove Banyuwangi',
+        'location' => 'Banyuwangi',
+        'category' => 'Blue Carbon',
+    ]);
+    $outOfStock = createCatalogTestProject([
+        'name' => 'Mangrove Habis',
+        'location' => 'Banyuwangi',
+        'stock_available' => 0,
+    ]);
+    $pending = createCatalogTestProject([
+        'name' => 'Mangrove Pending',
+        'location' => 'Banyuwangi',
+        'verification_status' => 'pending',
+    ]);
+    $otherLocation = createCatalogTestProject([
+        'name' => 'Proyek Sumatra',
+        'location' => 'Sumatra',
+    ]);
+
+    $this->get(route('projects.index', ['search' => 'Banyuwangi']))
+        ->assertOk()
+        ->assertSee($match->name)
+        ->assertDontSee($outOfStock->name)
+        ->assertDontSee($pending->name)
+        ->assertDontSee($otherLocation->name);
+});
+
+test('project catalog sorts prices on the server', function () {
+    $cheap = createCatalogTestProject(['name' => 'Proyek Paling Murah', 'price_per_ton' => 100000]);
+    $expensive = createCatalogTestProject(['name' => 'Proyek Paling Mahal', 'price_per_ton' => 900000]);
+
+    $this->get(route('projects.index', ['sort' => 'price-low']))
+        ->assertOk()
+        ->assertSeeInOrder([$cheap->name, $expensive->name]);
+
+    $this->get(route('projects.index', ['sort' => 'price-high']))
+        ->assertOk()
+        ->assertSeeInOrder([$expensive->name, $cheap->name]);
+});
+
+test('project catalog newest sort uses creation date', function () {
+    $old = createCatalogTestProject(['name' => 'Proyek Lama Katalog']);
+    $old->forceFill(['created_at' => now()->subDay()])->saveQuietly();
+    $new = createCatalogTestProject(['name' => 'Proyek Baru Katalog']);
+
+    $this->get(route('projects.index', ['sort' => 'newest']))
+        ->assertOk()
+        ->assertSeeInOrder([$new->name, $old->name]);
+});
+
+test('guest catalog links to public detail and uses image fallback', function () {
+    $project = createCatalogTestProject(['name' => 'Proyek Tanpa Gambar', 'image' => null]);
+
+    $this->get(route('projects.index'))
+        ->assertOk()
+        ->assertSee(route('projects.show', $project->id), false)
+        ->assertSee(asset('images/placeholder-project.jpg'), false);
+
+    $this->get(route('projects.show', $project->id))
+        ->assertOk()
+        ->assertSee($project->name);
+});
+
+test('project detail disables purchase controls when stock is empty', function () {
+    $buyer = createCatalogTestBuyer();
+    $project = createCatalogTestProject(['stock_available' => 0]);
+
+    $this->actingAs($buyer)
+        ->get(route('projects.show', $project->id))
+        ->assertOk()
+        ->assertSee('Stok kredit proyek ini sedang habis')
+        ->assertDontSee('id="btnBuyNowInstant"', false)
+        ->assertDontSee('id="addToCartBtn"', false);
+});
+
+test('recommendation breakdown labels price fit instead of budget', function () {
+    $buyer = createCatalogTestBuyer();
+    EmissionCalculation::create([
+        'user_id' => $buyer->id,
+        'scope1_kg' => 100,
+        'scope2_kg' => 50,
+        'scope3_kg' => 25,
+        'total_kg' => 175,
+        'total_ton' => 0.175,
+        'estimated_cost' => 26250,
+        'price_per_ton' => 150000,
+    ]);
+    createCatalogTestProject(['name' => 'Proyek Rekomendasi Katalog']);
+
+    $this->actingAs($buyer)
+        ->get(route('projects.index'))
+        ->assertOk()
+        ->assertSee('Kesesuaian harga')
+        ->assertDontSee('Anggaran ');
+});
+
+test('admin project form only accepts canonical categories', function () {
+    $admin = createCatalogTestAdmin();
+
+    $this->actingAs($admin)
+        ->get(route('admin.projects.create'))
+        ->assertOk()
+        ->assertSee('Forestry &amp; Nature-Based', false)
+        ->assertSee('Renewable Energy');
+
+    $this->actingAs($admin)
+        ->post(route('admin.projects.store'), catalogProjectPayload(['category' => 'Kategori Bebas']))
+        ->assertSessionHasErrors('category');
+
+    $this->actingAs($admin)
+        ->post(route('admin.projects.store'), catalogProjectPayload(['category' => 'Renewable Energy', 'name' => 'Proyek Kategori Kanonik']))
+        ->assertRedirect(route('admin.projects.index'));
+
+    expect(Project::query()->where('name', 'Proyek Kategori Kanonik')->value('category'))
+        ->toBe('Renewable Energy');
+});
+
+test('admin replaces and deletes project images from disk', function () {
+    $admin = createCatalogTestAdmin();
+    $oldFileName = 'catalog-test-old-'.Str::random(10).'.jpg';
+    $oldFilePath = public_path('images/'.$oldFileName);
+    file_put_contents($oldFilePath, 'old-image');
+
+    $project = createCatalogTestProject([
+        'name' => 'Proyek Gambar Katalog',
+        'image' => $oldFileName,
+    ]);
+
+    $temporaryPath = tempnam(sys_get_temp_dir(), 'camar-catalog-').'.png';
+    file_put_contents($temporaryPath, base64_decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    ));
+    $upload = new UploadedFile($temporaryPath, 'new-project.png', 'image/png', null, true);
+
+    $this->actingAs($admin)
+        ->put(route('admin.projects.manage.update', $project), catalogProjectPayload([
+            'name' => 'Proyek Gambar Katalog',
+            'image' => $upload,
+        ]))
+        ->assertRedirect(route('admin.projects.index'));
+
+    expect(file_exists($oldFilePath))->toBeFalse();
+
+    $project->refresh();
+    $newFilePath = public_path('images/'.$project->image);
+
+    expect($project->image)->not->toBe($oldFileName)
+        ->and(file_exists($newFilePath))->toBeTrue();
+
+    $this->actingAs($admin)
+        ->delete(route('admin.projects.destroy', $project))
+        ->assertRedirect(route('admin.projects.index'));
+
+    expect(file_exists($newFilePath))->toBeFalse();
+    @unlink($temporaryPath);
+});

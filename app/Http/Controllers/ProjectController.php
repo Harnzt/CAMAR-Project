@@ -2,24 +2,25 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Project;
+use App\Http\Requests\Project\IndexProjectRequest;
 use App\Models\EmissionCalculation;
+use App\Models\Project;
 use App\Services\ProjectRecommendationService;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class ProjectController extends Controller
 {
     public function __construct(
         private readonly ProjectRecommendationService $recommendationService
-    ) {
-    }
+    ) {}
 
     /**
      * Halaman list semua proyek (Katalog Adaptif)
      */
-    public function index()
+    public function index(IndexProjectRequest $request)
     {
+        $validated = $request->validated();
+
         $user = Auth::user();
         $emission = null;
 
@@ -30,7 +31,29 @@ class ProjectController extends Controller
                 ->first();
         }
 
-        $projects = Project::approved()->latest()->paginate(9);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $sort = $validated['sort'] ?? 'relevant';
+
+        $projects = Project::query()
+            ->approved()
+            ->where('stock_available', '>', 0)
+            ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
+                $nested
+                    ->where('name', 'like', "%{$search}%")
+                    ->orWhere('company_name', 'like', "%{$search}%")
+                    ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhere('location', 'like', "%{$search}%");
+            }));
+
+        match ($sort) {
+            'price-low' => $projects->orderBy('price_per_ton')->orderByDesc('id'),
+            'price-high' => $projects->orderByDesc('price_per_ton')->orderByDesc('id'),
+            'newest' => $projects->orderByDesc('created_at')->orderByDesc('id'),
+            'capacity' => $projects->orderByDesc('stock_available')->orderByDesc('id'),
+            default => $projects->latest()->orderByDesc('id'),
+        };
+
+        $projects = $projects->paginate(9)->withQueryString();
 
         // 2. Sediakan wadah kosong untuk rekomendasi proyek agar tidak memicu undefined variable
         $recommendedProjects = collect();
@@ -43,7 +66,7 @@ class ProjectController extends Controller
         // 4. Pastikan memanggil view 'index', bukan 'projects' lagi
         return view('main_page.projects.projects', compact('projects', 'recommendedProjects', 'user', 'emission'));
     }
-    
+
     /**
      * Halaman detail satu proyek
      */
@@ -52,7 +75,7 @@ class ProjectController extends Controller
         // 1. Ambil data (pakai find biasa dulu agar tidak langsung 404 kalau kosong)
         $project = Project::approved()->find($id);
 
-        if (!$project) {
+        if (! $project) {
             abort(404);
         }
 
@@ -60,70 +83,9 @@ class ProjectController extends Controller
         return view('main_page.projects.show', compact('project'));
     }
 
-    /**
-     * Watchlist toggle (AJAX) — simpan ke session
-     */
-    public function toggleWatchlist(Request $request)
-    {
-        $request->validate(['project_id' => 'required|exists:projects,id']);
-
-        $id        = $request->project_id;
-        $watchlist = session()->get('watchlist', []);
-
-        if (in_array($id, $watchlist)) {
-            $watchlist = array_values(array_diff($watchlist, [$id]));
-            $watching  = false;
-        } else {
-            $watchlist[] = $id;
-            $watching    = true;
-        }
-
-        session()->put('watchlist', $watchlist);
-
-        return response()->json([
-            'success'   => true,
-            'watching'  => $watching,
-        ]);
-    }
-
-    /**
-     * Checkout (Buy Now)
-     */
-    public function checkout(Request $request)
-    {
-        $user = Auth::user();
-
-        if ($user?->isBuyer() && !$user->hasEmissionCalculation()) {
-            return redirect()
-                ->route('calculator')
-                ->with(
-                    'warning',
-                    'Hitung emisi karbon Anda terlebih dahulu sebelum melakukan pembelian.'
-                );
-        }
-
-        $request->validate([
-            'project_id' => 'required|exists:projects,id',
-            'quantity'   => 'required|integer|min:1',
-        ]);
-
-        $project  = Project::findOrFail($request->project_id);
-        $quantity = (int) $request->quantity;
-
-        // Simpan order sementara ke session
-        session()->put('checkout', [
-            'project'  => $project,
-            'quantity' => $quantity,
-            'total'    => $project->price_per_ton * $quantity,
-        ]);
-
-        // Arahkan ke halaman checkout
-       return redirect()->route('orders.checkout.view', ['id' => $project->id]);
-    }
-
     // public function boot(): void
     // {
     //     // 🔥 2. TAMBAHKAN BARIS INI AGAR PAGINATION OTOMATIS PAKAI CSS BOOTSTRAP 5
-    //     Paginator::useBootstrapFive(); 
+    //     Paginator::useBootstrapFive();
     // }
 }

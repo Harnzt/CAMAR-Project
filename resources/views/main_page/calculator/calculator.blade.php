@@ -349,10 +349,10 @@
                                     <input type="text" class="input-field airport-input" name="p_transit_destination[]" list="airport-options" placeholder="IATA atau nama bandara" oninput="updateFlightRoute(this); calcLive()" onchange="normaliseAirportField(this); updateFlightRoute(this); calcLive()" onblur="normaliseAirportField(this); updateFlightRoute(this); calcLive()">
                                 </div>
                                 <div class="input-group">
-                                    <label class="input-label transit-distance-label">Jarak Bulanan</label>
+                                    <label class="input-label transit-distance-label">Jarak Perjalanan</label>
                                     <div class="input-with-unit">
                                         <input type="number" class="input-field" name="p_transit_km[]" placeholder="0" min="0" step="0.1" oninput="calcLive()">
-                                        <span class="input-unit transit-distance-unit">km/bln</span>
+                                        <span class="input-unit transit-distance-unit">km</span>
                                     </div>
                                     <span class="input-hint flight-distance-hint transit-flight-only" hidden>Pilih asal dan tujuan bandara</span>
                                 </div>
@@ -501,7 +501,7 @@
                                         <option value="veg">Sayuran </option>
                                         <option value="egg">Telur</option>
                                         <option value="fruits">Buah-buahan</option>
-                                        <option value="dairy">Susu & Produk Susu</option>
+                                        <option value="milk">Susu & Produk Susu</option>
                                     </select>
                                 </div>
                                 <div class="input-group">
@@ -718,10 +718,10 @@
                                         </select>
                                     </div>
                                     <div class="input-group">
-                                        <label class="input-label">Konsumsi Bahan Bakar</label>
+                                        <label class="input-label">Konsumsi Bahan Bakar Bulanan</label>
                                         <div class="input-with-unit">
                                             <input type="number" class="input-field" name="c_stat_qty[]" placeholder="0" min="0" step="0.01" oninput="calcLive()">
-                                            <span class="input-unit unit-stat">Nm³</span>
+                                            <span class="input-unit unit-stat">L/kg/Nm³</span>
                                         </div>
                                     </div>
                                     <div class="input-group ef-display-group">
@@ -800,7 +800,7 @@
                                             <label class="input-label">Konsumsi BBM</label>
                                             <div class="input-with-unit">
                                                 <input type="number" class="input-field" name="c_mobile_fuel_qty[]" placeholder="0" min="0" step="0.01" oninput="calcLive()">
-                                                <span class="input-unit">Liter/thn</span>
+                                                <span class="input-unit">Liter/bln</span>
                                             </div>
                                         </div>
                                         <div class="input-group ef-display-group">
@@ -839,7 +839,7 @@
                                             <label class="input-label">Jarak Tempuh</label>
                                             <div class="input-with-unit">
                                                 <input type="number" class="input-field" name="c_mobile_dist_km[]" placeholder="0" min="0" step="1" oninput="calcLive()">
-                                                <span class="input-unit">km/thn</span>
+                                                <span class="input-unit">km/bln</span>
                                             </div>
                                         </div>
                                         <div class="input-group ef-display-group">
@@ -886,7 +886,7 @@
                     <div class="module-info">
                         <div class="module-badge badge-blue">Scope 2</div>
                         <h2 class="module-title">Listrik PLN</h2>
-                        <p class="module-subtitle">Pilih grid wilayah sesuai lokasi perusahaan</p>
+                        <p class="module-subtitle">Menggunakan faktor emisi Grid Jawa-Bali</p>
                     </div>
                     <div class="module-preview" id="prev_c_elec">0 <span>kg CO₂e</span></div>
                     <div class="module-toggle"><i class="fas fa-chevron-down"></i></div>
@@ -905,12 +905,12 @@
                                     <label class="input-label">Jumlah Pemakaian</label>
                                     <div class="input-with-unit">
                                         <input type="number" class="input-field" name="c_elec_kwh[]" placeholder="0" min="0" step="0.01" oninput="calcLive()">
-                                        <span class="input-unit">kWh/thn</span>
+                                        <span class="input-unit">kWh/bln</span>
                                     </div>
                                 </div>
                                 <div class="input-group ef-display-group">
                                     <label class="input-label">Faktor Emisi</label>
-                                    <div class="ef-chip" data-ef-group="c_elec">—</div>
+                                    <div class="ef-chip" data-ef-group="c_elec">0,80 kgCO₂e/kWh<br><small>Grid Jawa-Bali</small></div>
                                 </div>
                             </div>
                             <button type="button" class="btn-remove-row" data-remove-row aria-label="Hapus baris"><i class="fas fa-times"></i></button>

@@ -7,7 +7,7 @@
 @php
     $canVerifyUsers = Auth::user()->hasPermission('users.verify');
     $canVerifyProjects = Auth::user()->hasPermission('projects.verify');
-    $canManageAccounts = Auth::user()->hasPermission('admins.manage');
+    $canManageAccounts = Auth::user()->isSuperAdmin();
     $canViewAudit = Auth::user()->hasPermission('audit.view');
     $managedAccountLabel = Auth::user()->isSuperAdmin() ? 'Admin' : 'Auditor';
 @endphp
@@ -70,7 +70,7 @@
                     @forelse($recentProjects as $project)
                         <a href="{{ route('admin.projects.show', $project) }}" class="list-item">
                             <div class="list-icon"><i class="fas fa-leaf"></i></div>
-                            <div class="grow"><strong>{{ $project->name }}</strong><span>{{ $project->seller?->name ?? $project->company_name }}</span></div>
+                            <div class="grow"><strong>{{ $project->name }}</strong><span>{{ $project->company_name ?? '-' }}</span></div>
                             <span class="status {{ $project->verification_status }}">{{ str_replace('_', ' ', $project->verification_status) }}</span>
                         </a>
                     @empty

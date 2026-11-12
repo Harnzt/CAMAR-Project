@@ -15,8 +15,7 @@ class DashboardController extends Controller
     {
         $user = auth()->user();
         $managedRoles = match ($user?->role) {
-            'super_admin' => ['admin'],
-            'admin' => ['auditor'],
+            'super_admin' => ['admin', 'auditor'],
             default => [],
         };
 
@@ -33,16 +32,16 @@ class DashboardController extends Controller
 
         $recentUsers = $user->hasPermission('users.verify')
             ? User::where('role', 'buyer')
-            ->latest()
-            ->take(5)
-            ->get()
+                ->latest()
+                ->take(5)
+                ->get()
             : collect();
 
         $recentProjects = $user->hasPermission('projects.verify')
-            ? Project::with('seller')
-            ->latest()
-            ->take(5)
-            ->get()
+            ? Project::query()
+                ->latest()
+                ->take(5)
+                ->get()
             : collect();
 
         $recentManagedAccounts = User::whereIn('role', $managedRoles)

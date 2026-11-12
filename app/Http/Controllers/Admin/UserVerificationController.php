@@ -3,19 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateDocumentVerificationRequest;
+use App\Http\Requests\Admin\UpdateUserStatusRequest;
 use App\Models\DocumentVerification;
 use App\Models\User;
 use App\Services\AdminAuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 
 class UserVerificationController extends Controller
 {
-    public function __construct(private readonly AdminAuditService $audit)
-    {
-    }
+    public function __construct(private readonly AdminAuditService $audit) {}
 
     public function index(Request $request)
     {
@@ -51,7 +50,7 @@ class UserVerificationController extends Controller
 
     public function show(User $user)
     {
-        abort_if($user->isAdministrator(), 404);
+        $this->authorize('viewBuyer', $user);
 
         $user->load([
             'documentVerifications' => fn ($query) => $query
@@ -62,14 +61,11 @@ class UserVerificationController extends Controller
         return view('main_page.admin-panel.users.show', compact('user'));
     }
 
-    public function updateStatus(Request $request, User $user)
+    public function updateStatus(UpdateUserStatusRequest $request, User $user)
     {
-        abort_if($user->isAdministrator(), 403);
+        $this->authorize('updateBuyerStatus', $user);
 
-        $validated = $request->validate([
-            'status' => ['required', Rule::in(['pending', 'verified', 'rejected', 'suspended'])],
-            'reason' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $validated = $request->validated();
 
         if (in_array($validated['status'], ['rejected', 'suspended'], true) && blank($validated['reason'])) {
             return back()->withErrors(['reason' => 'Alasan wajib diisi untuk penolakan atau penonaktifan.']);
@@ -136,12 +132,9 @@ class UserVerificationController extends Controller
             ->where('document_type', 'not like', 'project_%');
     }
 
-    public function updateDocument(Request $request, DocumentVerification $document)
+    public function updateDocument(UpdateDocumentVerificationRequest $request, DocumentVerification $document)
     {
-        $validated = $request->validate([
-            'status' => ['required', Rule::in(['pending', 'approved', 'rejected', 'revision_required'])],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $validated = $request->validated();
 
         if (in_array($validated['status'], ['rejected', 'revision_required'], true) && blank($validated['notes'])) {
             return back()->withErrors(['notes' => 'Catatan wajib diisi untuk dokumen yang ditolak atau perlu revisi.']);

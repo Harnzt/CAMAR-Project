@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Chatbot\SendMessageRequest;
+use App\Models\Project;
 use App\Models\User;
+use App\Services\CarbonCalculationService;
 use App\Services\ChatbotInformationService;
 use App\Services\ChatbotProjectQueryService;
 use App\Services\ChatbotResultService;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -19,19 +22,16 @@ class ChatbotController extends Controller
     public function __construct(
         private readonly ChatbotResultService $resultService,
         private readonly ChatbotProjectQueryService $projectQueryService,
-        private readonly ChatbotInformationService $informationService
+        private readonly ChatbotInformationService $informationService,
+        private readonly CarbonCalculationService $calculationService
     ) {}
 
-    public function send(Request $request)
+    public function send(SendMessageRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'message' => ['required', 'string', 'max:1000'],
-            'conversation_id' => ['nullable', 'string', 'regex:/^[A-Za-z0-9_-]{8,64}$/'],
-            'session_id' => ['nullable', 'string'],
-        ]);
+        $validated = $request->validated();
 
         $userMessage = trim($validated['message']);
-        
+
         // Mendukung Auth standar Laravel session maupun Sanctum dengan aman
         $user = auth()->user() ?? auth('sanctum')->user() ?? $request->user();
 
@@ -78,12 +78,12 @@ class ChatbotController extends Controller
                 ['custom' => ['type' => 'project_recommendation_request']],
                 $user
             );
+
             return response()->json([
                 'status' => 'success',
                 'reply' => $rec['text'] ?? '',
                 'data' => [$rec],
             ]);
-            Log::info('Data Rekomendasi Guest:', ['count' => $projects->count(), 'data' => $recommendations]);
         }
 
         $conversationId = $validated['conversation_id'] ?? $validated['session_id'] ?? null;
@@ -92,12 +92,20 @@ class ChatbotController extends Controller
             $senderId .= '_'.$conversationId;
         }
 
+        $webhookUrl = config('services.rasa.webhook_url');
+        if (! is_string($webhookUrl) || trim($webhookUrl) === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Chatbot belum dapat dihubungi. Silakan coba lagi sebentar.',
+            ], 503);
+        }
+
         try {
             $response = Http::acceptJson()
                 ->asJson()
                 ->connectTimeout(3)
                 ->timeout(20)
-                ->post(config('services.rasa.webhook_url'), [
+                ->post($webhookUrl, [
                     'sender' => $senderId,
                     'message' => $userMessage,
                     'metadata' => [
@@ -135,6 +143,13 @@ class ChatbotController extends Controller
                 'status' => 'error',
                 'message' => 'Chatbot belum dapat dihubungi. Silakan coba lagi sebentar.',
             ], 503);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Chatbot sedang mengalami kendala. Silakan coba lagi sebentar.',
+            ], 500);
         }
     }
 
@@ -187,10 +202,14 @@ class ChatbotController extends Controller
                 }
 
                 try {
+                    if ($user) {
+                        $this->assertCalculationPayloadMatchesAccount($custom['data'], $custom, $user);
+                    }
+
                     if (! $user) {
                         $tempResult = $this->calculateTemporaryEmission($custom['data']);
                         session(['guest_emission_result' => $tempResult]);
-                        
+
                         $message['text'] = "Hasil estimasi emisi sementara (Sesi Tamu):\n"
                             .'Total: '.$this->formatNumber($tempResult['total_kg']).' kg CO2e '
                             .'('.$this->formatNumber($tempResult['total_ton'], 6)." ton).\n"
@@ -199,6 +218,7 @@ class ChatbotController extends Controller
                             ['type' => 'calculation_result'],
                             $tempResult
                         );
+
                         return $message;
                     }
 
@@ -222,12 +242,50 @@ class ChatbotController extends Controller
             })->values()->all();
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $custom
+     */
+    private function assertCalculationPayloadMatchesAccount(array $data, array $custom, User $user): void
+    {
+        $declaredAccountType = $custom['account_type'] ?? null;
+        if (is_string($declaredAccountType)
+            && in_array($declaredAccountType, ['personal', 'company'], true)
+            && $declaredAccountType !== $user->account_category) {
+            throw new InvalidArgumentException('Jenis formulir aktivitas tidak sesuai dengan tipe akun.');
+        }
+
+        $companyKeys = [
+            'stationary_fuel', 'stationary_qty', 'mobile_fuel', 'mobile_fuel_qty',
+            'mobile_distance_fuel', 'mobile_km', 'flight_class', 'flight_origin',
+            'flight_destination', 'flight_km', 'flight_pax', 'hotel_nights',
+            'hotel_rooms', 'train_class', 'train_km',
+        ];
+        $personalKeys = [
+            'energy_fuel', 'energy_qty', 'vehicle_type', 'vehicle_fuel', 'vehicle_km',
+            'transit_mode', 'transit_class', 'transit_km', 'transit_pax',
+            'food_type', 'food_kg', 'water_m3', 'waste_kg',
+        ];
+
+        $hasCompanyData = array_intersect_key($data, array_flip($companyKeys)) !== [];
+        $hasPersonalData = array_intersect_key($data, array_flip($personalKeys)) !== [];
+
+        if ($user->isCompany() && $hasPersonalData) {
+            throw new InvalidArgumentException('Data aktivitas tidak sesuai dengan tipe akun perusahaan.');
+        }
+
+        if (! $user->isCompany() && $hasCompanyData) {
+            throw new InvalidArgumentException('Data aktivitas tidak sesuai dengan tipe akun individu.');
+        }
+    }
+
     private function calculateTemporaryEmission(array $data): array
     {
         $mode = $data['mode'] ?? 'personal';
 
         if (isset($data['total_kg']) && is_numeric($data['total_kg'])) {
             $totalKg = (float) $data['total_kg'];
+
             return [
                 'calculation_id' => 'guest_session',
                 'mode' => $mode,
@@ -242,40 +300,25 @@ class ChatbotController extends Controller
         }
 
         $guestUser = new User(['role' => 'buyer', 'account_category' => $mode]);
-        try {
-            $calculationService = new \App\Services\CarbonCalculationService();
-            $result = $calculationService->calculate($guestUser, $data);
-            $totalKg = $result['total_kg'];
+        $result = $this->calculationService->calculate($guestUser, $data);
+        $totalKg = $result['total_kg'];
 
-            return [
-                'calculation_id' => 'guest_session',
-                'mode' => $result['mode'],
-                'scope1_kg' => $result['scope1_kg'],
-                'scope2_kg' => $result['scope2_kg'],
-                'scope3_kg' => $result['scope3_kg'],
-                'total_kg' => $totalKg,
-                'total_ton' => round($totalKg / 1000, 3),
-                'estimated_cost' => round(($totalKg / 1000) * 150000),
-                'recommendations' => [],
-            ];
-        } catch (\Throwable $e) {
-            return [
-                'calculation_id' => 'guest_session',
-                'mode' => $mode,
-                'scope1_kg' => 0,
-                'scope2_kg' => 0,
-                'scope3_kg' => 0,
-                'total_kg' => 0,
-                'total_ton' => 0,
-                'estimated_cost' => 0,
-                'recommendations' => [],
-            ];
-        }
+        return [
+            'calculation_id' => 'guest_session',
+            'mode' => $result['mode'],
+            'scope1_kg' => $result['scope1_kg'],
+            'scope2_kg' => $result['scope2_kg'],
+            'scope3_kg' => $result['scope3_kg'],
+            'total_kg' => $totalKg,
+            'total_ton' => round($totalKg / 1000, 3),
+            'estimated_cost' => round(($totalKg / 1000) * 150000),
+            'recommendations' => [],
+        ];
     }
 
-   private function completeRecommendation(array $message, ?User $user): array
+    private function completeRecommendation(array $message, ?User $user): array
     {
-       if ($user && $user->isBuyer()) {
+        if ($user && $user->isBuyer()) {
             try {
                 $result = $this->resultService->recommendExisting($user);
                 $text = ($result['source'] ?? '') === 'latest_emission'
@@ -285,76 +328,83 @@ class ChatbotController extends Controller
 
                 $message['text'] = $text;
                 $message['custom'] = array_merge(['type' => 'project_recommendation_result'], $result);
+
                 return $message;
             } catch (Throwable $exception) {
                 report($exception);
+
+                $message['text'] = 'Rekomendasi proyek belum dapat dimuat. Silakan coba kembali.';
+                $message['custom'] = ['type' => 'project_recommendation_error'];
+
+                return $message;
             }
         }
 
         $guestEmission = session('guest_emission_result');
         if ($guestEmission && isset($guestEmission['total_kg'])) {
-            $totalKg = $guestEmission['total_kg'];
-            $requiredTon = ceil($totalKg / 1000);
+            $totalKg = (float) $guestEmission['total_kg'];
+            $requiredTon = (int) ceil($totalKg / 1000);
 
-            $projects = \App\Models\Project::query()->approved()->where('stock_available', '>', 0)->limit(3)->get();
-            
-            $recommendations = $projects->map(function ($p) use ($requiredTon) {
-                $pricePerTon = (float) $p->price_per_ton;
+            $projects = Project::query()
+                ->approved()
+                ->where('stock_available', '>', 0)
+                ->limit(3)
+                ->get();
+
+            $recommendations = $projects->map(function (Project $project) use ($requiredTon): array {
+                $pricePerTon = (float) $project->price_per_ton;
+
                 return [
-                    'id' => $p->id,
-                    'name' => $p->name,
-                    'company_name' => $p->company_name,
-                    'category' => $p->category,
-                    'location' => $p->location,
+                    'id' => $project->id,
+                    'name' => $project->name,
+                    'company_name' => $project->company_name,
+                    'category' => $project->category,
+                    'location' => $project->location,
                     'price_per_ton' => $pricePerTon,
-                    'stock_available' => (int) $p->stock_available,
+                    'stock_available' => (int) $project->stock_available,
                     'required_ton' => $requiredTon,
                     'total_offset_cost' => $requiredTon * $pricePerTon,
-                    'score' => 85.0, 
-                    'reasons' => ['Kecocokan berdasarkan estimasi emisi sementara sesi tamu Anda.'],
-                    'url' => route('projects.show', $p->id),
+                    'url' => route('projects.show', $project->id),
                 ];
             })->all();
 
-            $message['text'] = 'Berdasarkan hasil estimasi emisi sementara (' . $this->formatNumber($totalKg) . ' kg CO2e) pada sesi ini, berikut adalah rekomendasi proyek yang sesuai:';
-            
-            // PERBAIKAN: Sesuaikan struktur agar 'recommendations' terbaca oleh chatbot.js
+            $message['text'] = 'Berdasarkan hasil estimasi emisi sementara ('.$this->formatNumber($totalKg).' kg CO2e) pada sesi ini, berikut proyek yang tersedia untuk dieksplorasi:';
             $message['custom'] = [
                 'type' => 'project_recommendation_result',
                 'source' => 'guest_calculation',
                 'total_kg' => $totalKg,
                 'recommendations' => $recommendations,
             ];
+
             return $message;
         }
 
         // Jika guest dan BELUM PERNAH menghitung emisi sama sekali, tampilkan katalog umum
-        $projects = \App\Models\Project::query()->approved()->where('stock_available', '>', 0)->limit(3)->get();
-        
-        Log::info('Debug Proyek Guest:', [
-                'total_project_found' => $projects->count(),
-                'projects' => $projects->toArray()
-            ]);
-            
-        $recommendations = $projects->map(fn($p) => [
-            'id' => $p->id,
-            'name' => $p->name,
-            'company_name' => $p->company_name,
-            'category' => $p->category,
-            'location' => $p->location,
-            'price_per_ton' => (float) $p->price_per_ton,
-            'stock_available' => (int) $p->stock_available,
-            'url' => route('projects.show', $p->id),
+        $projects = Project::query()
+            ->approved()
+            ->where('stock_available', '>', 0)
+            ->limit(3)
+            ->get();
+
+        $recommendations = $projects->map(fn (Project $project): array => [
+            'id' => $project->id,
+            'name' => $project->name,
+            'company_name' => $project->company_name,
+            'category' => $project->category,
+            'location' => $project->location,
+            'price_per_ton' => (float) $project->price_per_ton,
+            'stock_available' => (int) $project->stock_available,
+            'url' => route('projects.show', $project->id),
         ])->all();
 
         $message['text'] = 'Berikut adalah beberapa pilihan proyek awal CAMAR yang tersedia untuk dieksplorasi. Silakan hitung emisi terlebih dahulu atau masuk sebagai buyer untuk rekomendasi personal.';
-        
+
         $message['custom'] = [
             'type' => 'project_recommendation_result',
             'source' => 'guest_catalog',
             'recommendations' => $recommendations,
         ];
-        
+
         return $message;
     }
 
@@ -373,7 +423,7 @@ class ChatbotController extends Controller
                         'custom' => ['type' => 'auth_required'],
                     ];
                 }
-                
+
                 if ($custom['type'] === 'personal_action_plan_request') {
                     $totalKg = $guestEmission['total_kg'] ?? 1250.00;
                     $steps = [
@@ -381,20 +431,20 @@ class ChatbotController extends Controller
                             'rank' => 1,
                             'label' => 'Listrik Rumah Tangga (Scope 2)',
                             'emission_kg' => $guestEmission['scope2_kg'] ?? ($totalKg * 0.4),
-                            'advice' => 'Kurangi pemakaian alat elektronik berdaya tinggi dan beralihlah ke lampu LED hemat energi.'
+                            'advice' => 'Kurangi pemakaian alat elektronik berdaya tinggi dan beralihlah ke lampu LED hemat energi.',
                         ],
                         [
                             'rank' => 2,
                             'label' => 'Kendaraan & Transportasi (Scope 1 & 3)',
                             'emission_kg' => $guestEmission['scope1_kg'] ?? ($totalKg * 0.4),
-                            'advice' => 'Manfaatkan transportasi umum atau lakukan perjalanan bersama (carpooling) untuk mobilitas harian.'
+                            'advice' => 'Manfaatkan transportasi umum atau lakukan perjalanan bersama (carpooling) untuk mobilitas harian.',
                         ],
                         [
                             'rank' => 3,
                             'label' => 'Pangan & Limbah (Scope 3)',
                             'emission_kg' => $guestEmission['scope3_kg'] ?? ($totalKg * 0.2),
-                            'advice' => 'Kurangi konsumsi makanan tinggi emisi seperti daging merah dan pilah sampah rumah tangga secara rutin.'
-                        ]
+                            'advice' => 'Kurangi konsumsi makanan tinggi emisi seperti daging merah dan pilah sampah rumah tangga secara rutin.',
+                        ],
                     ];
 
                     $message['text'] = "Berikut adalah rencana prioritas pengurangan emisi Anda berdasarkan estimasi sesi tamu:\n1. Listrik Rumah Tangga\n2. Transportasi\n3. Pangan & Limbah";
@@ -402,10 +452,15 @@ class ChatbotController extends Controller
                         'type' => 'personal_action_plan_result',
                         'steps' => $steps,
                     ];
+
                     return $message;
                 }
 
-                $message['text'] = "Saldo karbon sementara (Sesi Tamu):\nTotal emisi terhitung: " . number_format($guestEmission['total_kg'], 2, ',', '.') . " kg CO2e.\n💡 Masuk (login) untuk menyimpan riwayat dan melakukan transaksi offset nyata.";
+                if ($custom['type'] === 'emission_explanation_request') {
+                    return $this->guestEmissionExplanation($message, $guestEmission);
+                }
+
+                $message['text'] = "Saldo karbon sementara (Sesi Tamu):\nTotal emisi terhitung: ".number_format($guestEmission['total_kg'], 2, ',', '.')." kg CO2e.\n💡 Masuk (login) untuk menyimpan riwayat dan melakukan transaksi offset nyata.";
                 $message['custom'] = [
                     'type' => 'carbon_balance_result',
                     'total_kg' => $guestEmission['total_kg'],
@@ -413,6 +468,7 @@ class ChatbotController extends Controller
                     'remaining_kg' => $guestEmission['total_kg'],
                     'offset_percentage' => 0,
                 ];
+
                 return $message;
             }
 
@@ -426,12 +482,12 @@ class ChatbotController extends Controller
                 }
 
                 $totalKg = $guestEmission['total_kg'] ?? 1250.00;
-                $plannedTon = 1.0; 
+                $plannedTon = 1.0;
                 $remainingBefore = $totalKg;
                 $remainingAfter = max(0, $totalKg - ($plannedTon * 1000));
                 $pricePerTon = 150000;
 
-                $message['text'] = "Simulasi pembelian {$plannedTon} ton kredit karbon berhasil:\nSisa emisi sebelum: " . number_format($remainingBefore, 2, ',', '.') . " kg\nSisa emisi sesudah: " . number_format($remainingAfter, 2, ',', '.') . " kg";
+                $message['text'] = "Simulasi pembelian {$plannedTon} ton kredit karbon berhasil:\nSisa emisi sebelum: ".number_format($remainingBefore, 2, ',', '.')." kg\nSisa emisi sesudah: ".number_format($remainingAfter, 2, ',', '.').' kg';
                 $message['custom'] = [
                     'type' => 'offset_simulation_result',
                     'planned_ton' => $plannedTon,
@@ -439,6 +495,7 @@ class ChatbotController extends Controller
                     'remaining_after_kg' => $remainingAfter,
                     'estimated_total_cost' => $plannedTon * $pricePerTon,
                 ];
+
                 return $message;
             }
 
@@ -460,25 +517,73 @@ class ChatbotController extends Controller
         }
     }
 
+    /**
+     * @param  array<string, mixed>  $message
+     * @param  array<string, mixed>  $guestEmission
+     * @return array<string, mixed>
+     */
+    private function guestEmissionExplanation(array $message, array $guestEmission): array
+    {
+        $totalKg = (float) ($guestEmission['total_kg'] ?? 0);
+        $scopes = [
+            'Scope 1' => (float) ($guestEmission['scope1_kg'] ?? 0),
+            'Scope 2' => (float) ($guestEmission['scope2_kg'] ?? 0),
+            'Scope 3' => (float) ($guestEmission['scope3_kg'] ?? 0),
+        ];
+        arsort($scopes);
+        $dominantScope = (string) array_key_first($scopes);
+        $dominantValue = (float) reset($scopes);
+        $percentage = $totalKg > 0 ? ($dominantValue / $totalKg) * 100 : 0;
+
+        $message['text'] = "Hasil estimasi emisi sementara (Sesi Tamu):\n"
+            .'Total: '.$this->formatNumber($totalKg).' kg CO2e ('
+            .$this->formatNumber($totalKg / 1000, 6)." ton).\n"
+            .$dominantScope.' merupakan kontribusi terbesar: '
+            .$this->formatNumber($dominantValue).' kg CO2e atau sekitar '
+            .$this->formatNumber($percentage, 1)."% dari total.\n"
+            .'Masuk (login) ke akun CAMAR untuk menyimpan hasil ini secara permanen.';
+
+        $message['custom'] = [
+            'type' => 'emission_explanation_result',
+            'calculation_id' => 'guest_session',
+            'total_kg' => round($totalKg, 2),
+            'total_ton' => round($totalKg / 1000, 6),
+            'dominant_scope' => Str::lower(str_replace(' ', '', $dominantScope)),
+            'dominant_activity' => null,
+            'activities' => [],
+        ];
+
+        return $message;
+    }
+
     private function isRecommendationRequest(string $message): bool
     {
         $message = Str::lower($message);
-        return $message === '/ask_project_recommendation'
-            || (Str::contains($message, 'proyek') && Str::contains($message, [
-                'rekomendas', 'carikan', 'cocok', 'sesuai', 'saran', 'pilih', 'relevan',
-            ]));
+
+        if ($message === '/ask_project_recommendation') {
+            return true;
+        }
+
+        if (Str::contains($message, ['mengapa', 'kenapa', 'alasan', 'jelaskan'])
+            && Str::contains($message, 'rekomendas')) {
+            return false;
+        }
+
+        return Str::contains($message, 'proyek') && Str::contains($message, [
+            'rekomendas', 'carikan', 'cocok', 'sesuai', 'saran', 'pilih', 'relevan',
+        ]);
     }
 
     private function isOffsetSimulationRequest(string $message): bool
     {
         $message = Str::lower($message);
+
         return Str::contains($message, [
             'simulasi offset',
             'simulasikan pembelian',
             'simulasi beli',
             'simulasi kredit karbon',
             'simulasi pembelian kredit karbon',
-            'simulasi'
         ]);
     }
 

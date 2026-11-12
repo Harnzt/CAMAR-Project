@@ -3,8 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\EmissionCalculation;
-use App\Models\Order;
+use App\Services\BuyerDashboardService;
 use App\Services\ProjectRecommendationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,26 +11,15 @@ use Illuminate\Http\Request;
 class BuyerDashboardController extends Controller
 {
     public function __construct(
-        private readonly ProjectRecommendationService $recommendationService
+        private readonly ProjectRecommendationService $recommendationService,
+        private readonly BuyerDashboardService $dashboard,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
     {
         $user = $request->user();
-        $emission = EmissionCalculation::query()
-            ->where('user_id', $user->id)
-            ->latest()
-            ->first();
-
-        $successfulOrders = Order::query()
-            ->where('user_id', $user->id)
-            ->whereIn('status', ['paid', 'verified', 'completed']);
-
-        $totalOffsetTon = (float) (clone $successfulOrders)->sum('quantity');
-        $totalOffsetKg = $totalOffsetTon * 1000;
-        $offsetPercentage = $emission && $emission->total_kg > 0
-            ? min(100, ($totalOffsetKg / $emission->total_kg) * 100)
-            : 0;
+        $summary = $this->dashboard->summary($user);
+        $emission = $summary['emission'];
 
         $recommendations = $this->recommendationService
             ->recommend($user, $emission, 3)
@@ -56,14 +44,12 @@ class BuyerDashboardController extends Controller
                 'scope3_kg' => (float) $emission->scope3_kg,
             ] : null,
             'summary' => [
-                'total_offset_kg' => $totalOffsetKg,
-                'total_offset_ton' => $totalOffsetTon,
-                'offset_percentage' => round($offsetPercentage, 1),
-                'tree_equivalent' => $emission
-                    ? (int) ceil($emission->total_kg / 21.77)
-                    : 0,
-                'total_transactions' => Order::where('user_id', $user->id)->count(),
-                'total_spent' => (float) (clone $successfulOrders)->sum('total_price'),
+                'total_offset_kg' => $summary['total_offset_kg'],
+                'total_offset_ton' => $summary['total_offset_ton'],
+                'offset_percentage' => round($summary['offset_percentage'], 1),
+                'tree_equivalent' => $summary['tree_equivalent'],
+                'total_transactions' => $summary['total_transactions'],
+                'total_spent' => $summary['total_spent'],
             ],
             'recommended_projects' => $recommendations,
         ]);

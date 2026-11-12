@@ -43,7 +43,7 @@
                 <a href="{{ route('calculator') }}" class="btn-topbar primary">
                     <i class="fas fa-calculator"></i> Hitung Emisi
                 </a>
-                <a href="{{ route('dashboard') }}" class="btn-topbar secondary">
+                <a href="{{ route('projects.index') }}" class="btn-topbar secondary">
                     <i class="fas fa-leaf"></i> Offset Sekarang
                 </a>
             </div>
@@ -385,7 +385,7 @@
                         <div class="empty-state">
                             <div class="empty-icon"><i class="fas fa-receipt"></i></div>
                             <p>Belum ada transaksi</p>
-                            <a href="{{ route('dashboard') }}" class="btn-empty">Mulai Offset</a>
+                            <a href="{{ route('projects.index') }}" class="btn-empty">Mulai Offset</a>
                         </div>
                     @endif
                 </div>

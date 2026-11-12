@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\DocumentVerification;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -40,20 +41,20 @@ test('project catalog only returns approved projects and supports search', funct
 });
 
 test('home api returns latest approved projects and aggregate stats', function () {
-    $seller = User::factory()->create([
-        'role' => 'seller',
+    $partner = User::factory()->create([
+        'role' => 'buyer',
         'account_category' => 'company',
         'status' => 'verified',
     ]);
 
     createMobileApiProject([
-        'seller_id' => $seller->id,
+        'owner_id' => $partner->id,
         'name' => 'Proyek Lama',
         'stock_available' => 200,
         'created_at' => now()->subDay(),
     ]);
     $latest = createMobileApiProject([
-        'seller_id' => $seller->id,
+        'owner_id' => $partner->id,
         'name' => 'Proyek Terbaru',
         'stock_available' => 300,
         'created_at' => now(),
@@ -70,4 +71,38 @@ test('home api returns latest approved projects and aggregate stats', function (
         ->assertJsonPath('stats.partner_count', 1)
         ->assertJsonPath('latest_projects.0.id', (string) $latest->id)
         ->assertJsonCount(2, 'latest_projects');
+});
+
+test('home api counts distinct project companies as partners', function () {
+    createMobileApiProject(['company_name' => 'PT Satu']);
+    createMobileApiProject(['company_name' => 'PT Satu']);
+    createMobileApiProject(['company_name' => 'PT Dua']);
+
+    $this->getJson('/api/v1/home')
+        ->assertOk()
+        ->assertJsonPath('stats.partner_count', 2);
+});
+
+test('project detail resolves supporting documents through the project owner', function () {
+    $owner = User::factory()->create([
+        'role' => 'buyer',
+        'account_category' => 'company',
+        'status' => 'verified',
+    ]);
+    $project = createMobileApiProject(['owner_id' => $owner->id]);
+
+    DocumentVerification::create([
+        'user_id' => $owner->id,
+        'document_type' => "project_{$project->id}_verification_certificate",
+        'document_path' => "project-documents/{$owner->id}/{$project->id}/certificate.pdf",
+        'status' => 'pending',
+    ]);
+
+    $this->getJson("/api/v1/projects/{$project->id}")
+        ->assertOk()
+        ->assertJsonPath('supporting_documents.verification_certificate.status', 'pending')
+        ->assertJsonPath(
+            'supporting_documents.verification_certificate.file_name',
+            'certificate.pdf',
+        );
 });

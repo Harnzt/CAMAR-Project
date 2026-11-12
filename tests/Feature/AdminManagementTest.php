@@ -1,14 +1,13 @@
 <?php
 
 use App\Models\AdminActivityLog;
+use App\Models\AdminLoginLog;
 use App\Models\DocumentVerification;
 use App\Models\Project;
+use App\Models\Role;
 use App\Models\User;
-use App\Models\AdminLoginLog;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
@@ -16,7 +15,7 @@ function createAdministrativeUser(string $role): User
 {
     return User::create([
         'name' => ucfirst(str_replace('_', ' ', $role)),
-        'email' => $role . '@example.test',
+        'email' => $role.'@example.test',
         'password' => 'password',
         'role' => $role,
         'account_category' => 'personal',
@@ -73,18 +72,18 @@ test('auditor can access dashboard and review a document', function () {
         ->and(AdminActivityLog::where('action', 'document.reviewed')->exists())->toBeTrue();
 });
 
-test('account status follows rejected document review', function () {
+test('company account status follows rejected document review', function () {
     $auditor = createAdministrativeUser('auditor');
-    $seller = User::create([
-        'name' => 'Seller Review',
-        'email' => 'seller-review@example.test',
+    $companyUser = User::create([
+        'name' => 'Company Review',
+        'email' => 'company-review@example.test',
         'password' => 'password',
-        'role' => 'seller',
+        'role' => 'buyer',
         'account_category' => 'company',
         'status' => 'pending',
     ]);
     $document = DocumentVerification::create([
-        'user_id' => $seller->id,
+        'user_id' => $companyUser->id,
         'document_type' => 'nib',
         'document_path' => 'documents/nib.pdf',
         'status' => 'pending',
@@ -97,11 +96,11 @@ test('account status follows rejected document review', function () {
         ])
         ->assertRedirect();
 
-    $seller->refresh();
+    $companyUser->refresh();
 
     expect($document->fresh()->status)->toBe('rejected')
-        ->and($seller->status)->toBe('rejected')
-        ->and($seller->rejection_reason)->toBe('Nomor dokumen tidak sesuai.');
+        ->and($companyUser->status)->toBe('rejected')
+        ->and($companyUser->rejection_reason)->toBe('Nomor dokumen tidak sesuai.');
 });
 
 test('auditor can decide account verification from the admin decision panel', function () {
@@ -165,51 +164,18 @@ test('user verification detail shows documents as read only and decision form se
         ->assertDontSee('inline-review');
 });
 
-test('seller project submission stores uploaded project documents', function () {
-    Storage::fake('private');
-
-    $seller = User::create([
-        'name' => 'Seller Project',
-        'email' => 'seller-project@example.test',
-        'password' => 'password',
-        'role' => 'seller',
-        'account_category' => 'company',
-        'status' => 'verified',
-    ]);
-
-    $this->actingAs($seller)
-        ->post(route('seller.projects.store'), [
-            'name' => 'Mangrove Audit Project',
-            'category' => 'mangrove',
-            'location' => 'Jakarta',
-            'price_per_ton' => 125000,
-            'stock_available' => 100,
-            'description' => 'Proyek rehabilitasi mangrove.',
-            'methodology_document' => UploadedFile::fake()->create('methodology.pdf', 120, 'application/pdf'),
-        ])
-        ->assertRedirect(route('seller.dashboard'));
-
-    $project = Project::where('seller_id', $seller->id)->first();
-    $document = DocumentVerification::where('document_type', "project_{$project->id}_methodology_document")->first();
-
-    expect($document)->not->toBeNull()
-        ->and($document->status)->toBe('pending');
-
-    Storage::disk('private')->assertExists($document->document_path);
-});
-
 test('auditor can see project documents on project review page', function () {
     $auditor = createAdministrativeUser('auditor');
-    $seller = User::create([
-        'name' => 'Seller With Documents',
-        'email' => 'seller-with-documents@example.test',
+    $projectOwner = User::create([
+        'name' => 'Project Owner',
+        'email' => 'project-owner@example.test',
         'password' => 'password',
-        'role' => 'seller',
+        'role' => 'buyer',
         'account_category' => 'company',
         'status' => 'verified',
     ]);
     $project = Project::create([
-        'seller_id' => $seller->id,
+        'owner_id' => $projectOwner->id,
         'company_name' => 'Mitra CAMAR',
         'name' => 'Solar Audit Project',
         'category' => 'solar',
@@ -222,9 +188,9 @@ test('auditor can see project documents on project review page', function () {
     ]);
 
     DocumentVerification::create([
-        'user_id' => $seller->id,
+        'user_id' => $projectOwner->id,
         'document_type' => "project_{$project->id}_verification_certificate",
-        'document_path' => "project-documents/{$seller->id}/{$project->id}/certificate.pdf",
+        'document_path' => "project-documents/{$projectOwner->id}/{$project->id}/certificate.pdf",
         'status' => 'pending',
     ]);
 
@@ -323,6 +289,49 @@ test('super admin cannot delete own account', function () {
         ->assertSessionHasErrors('delete');
 
     expect($superAdmin->fresh()->trashed())->toBeFalse();
+});
+
+test('seller role and seller accounts are removed', function () {
+    expect(Role::where('slug', 'seller')->exists())->toBeFalse()
+        ->and(User::where('role', 'seller')->exists())->toBeFalse();
+});
+
+test('super admin receives management permissions', function () {
+    $superAdmin = createAdministrativeUser('super_admin');
+
+    expect($superAdmin->hasPermission('permissions.manage'))->toBeTrue()
+        ->and($superAdmin->hasPermission('transactions.manage'))->toBeTrue();
+});
+
+test('super admin can access role permission management', function () {
+    $superAdmin = createAdministrativeUser('super_admin');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.roles.index'))
+        ->assertOk();
+});
+
+test('regular admin cannot access role permission management', function () {
+    $admin = createAdministrativeUser('admin');
+
+    $this->actingAs($admin)
+        ->get(route('admin.roles.index'))
+        ->assertForbidden();
+});
+
+test('administrator management link is only shown to super admin', function () {
+    $superAdmin = createAdministrativeUser('super_admin');
+    $admin = createAdministrativeUser('admin');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertSee(route('admin.admins.index'), false);
+
+    $this->actingAs($admin)
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertDontSee(route('admin.admins.index'), false);
 });
 
 test('administrator can view the complete public landing page', function () {
