@@ -16,9 +16,11 @@ function createCatalogTestProject(array $attributes = []): Project
         'company_name' => 'PT Hutan Uji',
         'category' => 'Forestry & Nature-Based',
         'location' => 'Kalimantan Tengah',
+        'country' => 'Indonesia',
         'duration_months' => 24,
         'price_per_ton' => 150000,
         'stock_available' => 50,
+        'eligible_supply' => 50,
         'co2_per_year' => 500,
         'description' => 'Proyek hutan uji untuk katalog.',
         'verification_status' => 'approved',
@@ -63,22 +65,40 @@ function catalogProjectPayload(array $attributes = []): array
     ], $attributes);
 }
 
-test('project catalog searches server side and hides projects without stock', function () {
+test('project catalog lists the eligible dataset and hides ineligible projects', function () {
     $match = createCatalogTestProject([
         'name' => 'Mangrove Banyuwangi',
         'location' => 'Banyuwangi',
         'category' => 'Blue Carbon',
     ]);
-    $outOfStock = createCatalogTestProject([
+
+    // Proyek gaya dataset: tanpa stok marketplace, hanya harga terbuka USD
+    $dataset = createCatalogTestProject([
+        'name' => 'Proyek Dataset USD',
+        'location' => 'Banyuwangi',
+        'country' => 'Peru',
+        'category' => 'Household & Community',
+        'project_code' => 'CAT-GS001',
+        'standard' => 'Gold Standard',
+        'price_per_ton' => null,
+        'price_per_ton_usd' => 12,
+        'stock_available' => 0,
+        'eligible_supply' => 900,
+        'vintage_year' => 2021,
+    ]);
+
+    $noSupply = createCatalogTestProject([
         'name' => 'Mangrove Habis',
         'location' => 'Banyuwangi',
-        'stock_available' => 0,
+        'eligible_supply' => 0,
     ]);
+
     $pending = createCatalogTestProject([
         'name' => 'Mangrove Pending',
         'location' => 'Banyuwangi',
         'verification_status' => 'pending',
     ]);
+
     $otherLocation = createCatalogTestProject([
         'name' => 'Proyek Sumatra',
         'location' => 'Sumatra',
@@ -87,22 +107,33 @@ test('project catalog searches server side and hides projects without stock', fu
     $this->get(route('projects.index', ['search' => 'Banyuwangi']))
         ->assertOk()
         ->assertSee($match->name)
-        ->assertDontSee($outOfStock->name)
+        ->assertSee($dataset->name)
+        ->assertSee('harga terbuka', false)
+        ->assertDontSee($noSupply->name)
         ->assertDontSee($pending->name)
         ->assertDontSee($otherLocation->name);
 });
 
-test('project catalog sorts prices on the server', function () {
-    $cheap = createCatalogTestProject(['name' => 'Proyek Paling Murah', 'price_per_ton' => 100000]);
-    $expensive = createCatalogTestProject(['name' => 'Proyek Paling Mahal', 'price_per_ton' => 900000]);
+test('project catalog sorts by open USD price and leaves null prices last', function () {
+    $cheap = createCatalogTestProject([
+        'name' => 'Proyek USD Murah',
+        'price_per_ton' => null,
+        'price_per_ton_usd' => 10,
+    ]);
+    $expensive = createCatalogTestProject([
+        'name' => 'Proyek USD Mahal',
+        'price_per_ton' => null,
+        'price_per_ton_usd' => 50,
+    ]);
+    $idrOnly = createCatalogTestProject(['name' => 'Proyek IDR Saja']);
 
     $this->get(route('projects.index', ['sort' => 'price-low']))
         ->assertOk()
-        ->assertSeeInOrder([$cheap->name, $expensive->name]);
+        ->assertSeeInOrder([$cheap->name, $expensive->name, $idrOnly->name]);
 
     $this->get(route('projects.index', ['sort' => 'price-high']))
         ->assertOk()
-        ->assertSeeInOrder([$expensive->name, $cheap->name]);
+        ->assertSeeInOrder([$expensive->name, $cheap->name, $idrOnly->name]);
 });
 
 test('project catalog newest sort uses creation date', function () {
@@ -140,6 +171,27 @@ test('project detail disables purchase controls when stock is empty', function (
         ->get(route('projects.show', $project->id))
         ->assertOk()
         ->assertSee('Stok kredit proyek ini sedang habis')
+        ->assertDontSee('id="btnBuyNowInstant"', false)
+        ->assertDontSee('id="addToCartBtn"', false);
+});
+
+test('buyer sees a registry info notice instead of a stock message on dataset projects', function () {
+    $buyer = createCatalogTestBuyer();
+    $dataset = createCatalogTestProject([
+        'name' => 'Proyek Dataset Info',
+        'project_code' => 'CAT-GS002',
+        'price_per_ton' => null,
+        'price_per_ton_usd' => 9,
+        'stock_available' => 0,
+        'eligible_supply' => 1500,
+    ]);
+
+    $this->actingAs($buyer)
+        ->get(route('projects.show', $dataset->id))
+        ->assertOk()
+        ->assertSee('Proyek ini berasal dari dataset registry')
+        ->assertSee('belum tersedia')
+        ->assertDontSee('Stok kredit proyek ini sedang habis')
         ->assertDontSee('id="btnBuyNowInstant"', false)
         ->assertDontSee('id="addToCartBtn"', false);
 });

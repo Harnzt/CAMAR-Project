@@ -17,9 +17,10 @@ class ProjectController extends Controller
     ) {}
 
     /**
-     * Halaman proyek: katalog (alur pembelian legacy) + rekomendasi
-     * individual berbasis personalized SAW (rule-based filtering -> SAW
-     * -> filter kategori, maksimal 5 per kategori).
+     * Halaman proyek: katalog (dataset yang sama dengan rekomendasi,
+     * rule-based filtering) + rekomendasi individual berbasis personalized
+     * SAW (rule-based filtering -> SAW -> filter kategori, maksimal 5 per
+     * kategori).
      */
     public function index(IndexProjectRequest $request)
     {
@@ -39,22 +40,27 @@ class ProjectController extends Controller
         $sort = $validated['sort'] ?? 'relevant';
         $category = $validated['category'] ?? null;
 
+        // Katalog menampilkan himpunan yang sama dengan rekomendasi:
+        // seluruh proyek eligible (dataset registry + proyek legacy yang
+        // telah dinormalisasi), bukan hanya yang punya stok marketplace.
         $projects = Project::query()
-            ->approved()
-            ->where('stock_available', '>', 0)
+            ->eligible()
             ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
                 $nested
                     ->where('name', 'like', "%{$search}%")
                     ->orWhere('company_name', 'like', "%{$search}%")
                     ->orWhere('category', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%");
+                    ->orWhere('location', 'like', "%{$search}%")
+                    ->orWhere('country', 'like', "%{$search}%");
             }));
 
         match ($sort) {
-            'price-low' => $projects->orderBy('price_per_ton')->orderByDesc('id'),
-            'price-high' => $projects->orderByDesc('price_per_ton')->orderByDesc('id'),
+            // Proyek dengan harga terbuka (USD) diurutkan dulu; harga null
+            // (mis. proyek legacy ber-IDR saja) selalu di akhir.
+            'price-low' => $projects->orderByRaw('price_per_ton_usd IS NULL')->orderBy('price_per_ton_usd')->orderByDesc('id'),
+            'price-high' => $projects->orderByRaw('price_per_ton_usd IS NULL')->orderByDesc('price_per_ton_usd')->orderByDesc('id'),
             'newest' => $projects->orderByDesc('created_at')->orderByDesc('id'),
-            'capacity' => $projects->orderByDesc('stock_available')->orderByDesc('id'),
+            'capacity' => $projects->orderByRaw('eligible_supply IS NULL')->orderByDesc('eligible_supply')->orderByDesc('id'),
             default => $projects->latest()->orderByDesc('id'),
         };
 

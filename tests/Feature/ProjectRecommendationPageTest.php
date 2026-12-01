@@ -64,10 +64,18 @@ test('recommendation page shows top five per category with all card fields', fun
         ->assertSee('Supply:')
         ->assertSee('SAW 0,')
         ->assertSee('#1')
-        // maksimal 5 per kategori
-        ->assertDontSee('Proyek Angin Nomor 6')
-        ->assertDontSee('Proyek Angin Nomor 7')
-        ->assertDontSee('Proyek Komunitas Air', false);
+        // Maksimal 5 per kategori + filter kategori dicek pada data view:
+        // katalog di bawah rekomendasi memang menampilkan proyek eligible
+        // lain (termasuk Angin 6-7 dan proyek air), jadi tidak bisa
+        // mengandalkan assertDontSee di seluruh halaman.
+        ->assertViewHas('recommendedProjects', function ($projects) {
+            $names = $projects->pluck('name');
+
+            return $names->contains('Proyek Angin Nomor 1')
+                && ! $names->contains('Proyek Angin Nomor 6')
+                && ! $names->contains('Proyek Angin Nomor 7')
+                && ! $names->contains('Proyek Komunitas Air');
+        });
 });
 
 test('recommendation page renders without any project images', function () {

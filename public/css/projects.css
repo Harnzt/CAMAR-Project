@@ -683,7 +683,58 @@ h1, h2, h3, h4, h5, h6 {
     padding: 0.75rem 1.1rem 1.1rem;
     border-top: 1px solid rgba(103, 192, 144, 0.14);
     display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 0.5rem;
+}
+
+.project-card__footer .btn-action {
+    flex: 1;
+}
+
+/* Kartu katalog: fakta dataset (standar, harga terbuka, status) */
+.project-card__standard {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--color-teal);
+    background: var(--color-mint);
+    border: 1px solid rgba(103, 192, 144, 0.3);
+    border-radius: 999px;
+    padding: 0.1rem 0.55rem;
+    white-space: nowrap;
+}
+
+.project-card__price--open {
+    color: var(--color-teal);
+}
+
+.project-card__price--open small {
+    display: block;
+    font-family: var(--font-body);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: rgba(18, 65, 112, 0.55);
+}
+
+.project-card__status {
+    flex: none;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.project-card__status--market {
+    background: var(--color-mint);
+    color: var(--color-green);
+    border: 1px solid rgba(103, 192, 144, 0.4);
+}
+
+.project-card__status--registry {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #d8e0e8;
 }
 
 /* ====================================

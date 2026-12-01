@@ -290,10 +290,10 @@
             <div class="sort-box">
                 <select class="sort-select" id="sort-select" name="sort" aria-label="Urutkan proyek">
                     <option value="relevant" @selected(request('sort', 'relevant') === 'relevant')>Paling Relevan</option>
-                    <option value="price-low" @selected(request('sort') === 'price-low')>Harga Terendah</option>
-                    <option value="price-high" @selected(request('sort') === 'price-high')>Harga Tertinggi</option>
+                    <option value="price-low" @selected(request('sort') === 'price-low')>Harga Terbuka Terendah (USD)</option>
+                    <option value="price-high" @selected(request('sort') === 'price-high')>Harga Terbuka Tertinggi (USD)</option>
                     <option value="newest" @selected(request('sort') === 'newest')>Terbaru</option>
-                    <option value="capacity" @selected(request('sort') === 'capacity')>Kapasitas Terbesar</option>
+                    <option value="capacity" @selected(request('sort') === 'capacity')>Supply Terbesar</option>
                 </select>
             </div>
             <button type="submit" class="btn-action btn-action--primary search-submit">Cari</button>
@@ -308,7 +308,8 @@
                     Semua Proyek Carbon Offset
                 </h2>
                 <p class="recommended-subtitle">
-                    Jelajahi seluruh proyek verified carbon offset aktif untuk menyeimbangkan emisi karbon Anda.
+                    Jelajahi proyek carbon offset dari berbagai registry (Gold Standard, Verra VCS, dan lainnya)
+                    untuk menyeimbangkan emisi karbon Anda.
                 </p>
             </div>
 
@@ -331,7 +332,7 @@
 
                                 <div class="project-location">
                                     <i class="fas fa-map-marker-alt"></i>
-                                    {{ $project->location ?? '-' }}
+                                    {{ $project->location ?? $project->country ?? '-' }}
                                 </div>
 
                                 <p class="project-card__description">{{ Str::limit($project->description, 100) }}</p>
@@ -339,26 +340,56 @@
                                 <div class="project-card__meta">
                                     <div class="project-duration-wrapper">
                                         <span class="duration-icon">📅 </span>
-                                        <span class="project-duration">{{ $project->duration_months }} Bulan</span>
+                                        @if($project->duration_months)
+                                            <span class="project-duration">{{ $project->duration_months }} Bulan</span>
+                                        @elseif($project->vintage_year)
+                                            <span class="project-duration">Vintage {{ $project->vintage_year }}</span>
+                                        @else
+                                            <span class="project-duration">-</span>
+                                        @endif
                                     </div>
-                                    <span class="project-card__capacity">Stok: {{ number_format($project->stock_available) }} ton</span>
+                                    @if($project->standard)
+                                        <span class="project-card__standard">{{ $project->standard }}</span>
+                                    @endif
                                 </div>
 
                                 <div class="project-card__meta">
-                                    <span class="project-card__price">Rp {{ number_format($project->price_per_ton, 0, ',', '.') }} / ton</span>
+                                    <span class="project-card__capacity">
+                                        Supply: {{ number_format((float) ($project->eligible_supply ?? 0), 0, ',', '.') }} ton CO₂e
+                                    </span>
+                                </div>
+
+                                <div class="project-card__meta">
+                                    @if($project->price_per_ton !== null)
+                                        <span class="project-card__price">Rp {{ number_format((float) $project->price_per_ton, 0, ',', '.') }} / ton</span>
+                                    @elseif($project->price_per_ton_usd !== null)
+                                        <span class="project-card__price project-card__price--open">
+                                            ${{ number_format((float) $project->price_per_ton_usd, 2, ',', '.') }} / ton
+                                            <small>harga terbuka</small>
+                                        </span>
+                                    @else
+                                        <span class="project-card__price project-card__price--open">Harga belum tersedia</span>
+                                    @endif
                                 </div>
                             </div>
 
                             <div class="project-card__footer">
                                 @guest
                                     <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--guest">Detail</a>
-                                @endguest
-
-                                @auth
+                                @else
                                     @if(Auth::user()->isBuyer())
-                                        <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--primary">Pilih Paket</a>
+                                        @if($project->stock_available > 0 && $project->price_per_ton !== null)
+                                            <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--primary">Pilih Paket</a>
+                                        @else
+                                            <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--secondary">Lihat Detail</a>
+                                        @endif
                                     @endif
-                                @endauth
+                                @endif
+                                @if($project->stock_available > 0 && $project->price_per_ton !== null)
+                                    <span class="project-card__status project-card__status--market">Tersedia di CAMAR</span>
+                                @else
+                                    <span class="project-card__status project-card__status--registry">Proyek registry</span>
+                                @endif
                             </div>
                         </div>
                     </div>

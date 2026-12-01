@@ -128,7 +128,13 @@
                 <div class="pc-meta">
                     <div class="pc-meta-row">
                         <span class="key">Durasi Proyek</span>
-                        <span class="val">{{ $project->duration_months ?? '24' }} Bulan</span>
+                        <span class="val">
+                            @if($project->duration_months)
+                                {{ $project->duration_months }} Bulan
+                            @else
+                                Menurut catatan registry
+                            @endif
+                        </span>
                     </div>
                     <div class="pc-meta-row">
                         <span class="key">Kategori</span>
@@ -138,12 +144,25 @@
                         <span class="key">Standar</span>
                         <span class="val">{{ $project->standard ?? '-' }}</span>
                     </div>
-                    <div class="pc-meta-row">
-                        <span class="key">Stok Tersedia</span>
-                        <span class="val stock">
-                            {{ $project->stock_available ? number_format($project->stock_available) . ' ton' : 'Habis' }}
-                        </span>
-                    </div>
+                    @if($project->project_code)
+                        <div class="pc-meta-row">
+                            <span class="key">Supply Registry</span>
+                            <span class="val">{{ number_format((float) $project->eligible_supply, 0, ',', '.') }} ton CO₂e</span>
+                        </div>
+                        @if($project->vintage_year)
+                            <div class="pc-meta-row">
+                                <span class="key">Vintage</span>
+                                <span class="val">{{ $project->vintage_year }}</span>
+                            </div>
+                        @endif
+                    @else
+                        <div class="pc-meta-row">
+                            <span class="key">Stok Tersedia</span>
+                            <span class="val stock">
+                                {{ $project->stock_available ? number_format($project->stock_available) . ' ton' : 'Habis' }}
+                            </span>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="pc-pricing">
@@ -223,9 +242,20 @@
                             </button>
                         </div>
                     @else
-                        <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
-                            <p style="margin:0; font-size:14px; color:#5a6b5c;">Stok kredit proyek ini sedang habis. Silakan pilih proyek lain yang masih tersedia.</p>
-                        </div>
+                        @if($project->project_code)
+                            <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
+                                <p style="margin:0; font-size:14px; color:#5a6b5c;">
+                                    Proyek ini berasal dari dataset registry dengan supply
+                                    <strong>{{ number_format((float) $project->eligible_supply, 0, ',', '.') }} ton CO₂e</strong>
+                                    dan harga terbuka. Penjualan langsung melalui marketplace CAMAR untuk proyek
+                                    ini belum tersedia — ikuti ketersediaan di halaman ini.
+                                </p>
+                            </div>
+                        @else
+                            <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
+                                <p style="margin:0; font-size:14px; color:#5a6b5c;">Stok kredit proyek ini sedang habis. Silakan pilih proyek lain yang masih tersedia.</p>
+                            </div>
+                        @endif
                     @endif
                 @else
                     {{-- TAMPILAN INFORMASI UNTUK TAMU --}}
