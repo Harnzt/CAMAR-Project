@@ -913,3 +913,314 @@ h1, h2, h3, h4, h5, h6 {
         font-size: 1.375rem;
     }
 }
+
+/* ====================================
+    PREFERENSI Kriteria SAW + FILTER KATEGORI
+    ==================================== */
+.preference-flash {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 12px;
+    background: var(--color-mint);
+    border: 1.5px solid rgba(103, 192, 144, 0.5);
+    color: var(--color-navy);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.preference-layout {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+}
+
+.preference-panel,
+.category-filter-panel {
+    background: #f8fcfa;
+    border: 1.5px solid rgba(103, 192, 144, 0.25);
+    border-radius: 16px;
+    padding: 1.25rem 1.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.preference-panel__title,
+.category-filter-panel label {
+    font-family: var(--font-title);
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--color-navy);
+}
+
+.preference-panel__hint,
+.category-filter-panel__hint {
+    font-size: 0.75rem;
+    color: rgba(18, 65, 112, 0.55);
+    line-height: 1.5;
+}
+
+.preference-row {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) 2fr auto;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.preference-row__label label {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--color-navy);
+    line-height: 1.25;
+}
+
+.preference-row__label small {
+    font-size: 0.6875rem;
+    color: var(--color-teal);
+    font-weight: 600;
+}
+
+.preference-row input[type='range'] {
+    width: 100%;
+    accent-color: var(--color-green);
+    cursor: pointer;
+}
+
+.preference-row__output {
+    min-width: 2rem;
+    text-align: center;
+    font-family: var(--font-title);
+    font-weight: 800;
+    font-size: 1rem;
+    color: var(--color-teal);
+    background: #fff;
+    border: 1.5px solid rgba(103, 192, 144, 0.35);
+    border-radius: 10px;
+    padding: 0.2rem 0;
+}
+
+.preference-submit {
+    align-self: flex-start;
+    flex: none;
+    margin-top: 0.25rem;
+}
+
+.category-filter-panel__row {
+    display: flex;
+    gap: 0.6rem;
+    align-items: stretch;
+}
+
+.category-filter-panel__row select {
+    flex: 1;
+    padding: 0.6rem 0.9rem;
+    border: 1.5px solid rgba(103, 192, 144, 0.3);
+    border-radius: 10px;
+    font-family: var(--font-body);
+    font-size: 0.8125rem;
+    color: var(--color-navy);
+    background: #fff;
+    outline: none;
+    cursor: pointer;
+}
+
+.category-filter-panel__row select:focus {
+    border-color: var(--color-green);
+    box-shadow: 0 0 0 3px rgba(103, 192, 144, 0.15);
+}
+
+.btn-action--secondary {
+    background: var(--color-teal);
+    color: #fff;
+    border-color: var(--color-teal);
+    flex: none;
+}
+
+.btn-action--secondary:hover {
+    background: var(--color-navy);
+    border-color: var(--color-navy);
+    color: #fff;
+    transform: translateY(-2px);
+}
+
+/* ====================================
+    DAFTAR REKOMENDASI SAW (TOP 5)
+    ==================================== */
+.recommendation-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+}
+
+.recommendation-item {
+    display: flex;
+    gap: 1rem;
+    background: #fff;
+    border: 1.5px solid rgba(103, 192, 144, 0.25);
+    border-radius: 16px;
+    padding: 1.1rem 1.25rem;
+    transition: var(--transition);
+}
+
+.recommendation-item:hover {
+    border-color: var(--color-green);
+    box-shadow: 0 8px 24px rgba(103, 192, 144, 0.14);
+    transform: translateY(-2px);
+}
+
+.recommendation-item__rank {
+    flex-shrink: 0;
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--color-navy), var(--color-teal));
+    color: #fff;
+    font-family: var(--font-title);
+    font-weight: 800;
+    font-size: 1.05rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.recommendation-item__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.recommendation-item__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.recommendation-item__title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--color-navy);
+    line-height: 1.35;
+    margin: 0;
+}
+
+.recommendation-item__score {
+    font-family: var(--font-title);
+    font-size: 0.8125rem;
+    font-weight: 800;
+    color: var(--color-teal);
+    background: var(--color-mint);
+    padding: 0.25rem 0.7rem;
+    border-radius: 50px;
+    white-space: nowrap;
+}
+
+.recommendation-item__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: rgba(18, 65, 112, 0.65);
+}
+
+.recommendation-item__facts span {
+    background: #f4faf7;
+    border: 1px solid rgba(103, 192, 144, 0.2);
+    border-radius: 999px;
+    padding: 0.15rem 0.6rem;
+}
+
+.recommendation-item__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 0.25rem;
+}
+
+.recommendation-item__footer .btn-action {
+    flex: none;
+}
+
+.recommendation-item__price {
+    font-family: var(--font-title);
+    font-weight: 800;
+    font-size: 0.9375rem;
+    color: var(--color-green);
+}
+
+.recommendation-empty {
+    list-style: none;
+    padding: 1.5rem;
+    text-align: center;
+    color: rgba(18, 65, 112, 0.55);
+    font-weight: 600;
+    background: #f8fcfa;
+    border: 1.5px dashed rgba(103, 192, 144, 0.4);
+    border-radius: 16px;
+}
+
+.recommendation-cta {
+    padding: 1.5rem;
+    text-align: center;
+    color: var(--color-navy);
+    background: var(--color-mint);
+    border-radius: 16px;
+    font-size: 0.9375rem;
+}
+
+.recommendation-cta a {
+    color: var(--color-teal);
+    font-weight: 700;
+}
+
+/* Katalog: headband pengganti gambar proyek */
+.project-card__headband {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 64px;
+    padding: 0.7rem 1.1rem;
+    background: linear-gradient(135deg, var(--color-teal), var(--color-navy));
+}
+
+.project-card__headband .project-card__category {
+    margin-bottom: 0;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.project-card__code {
+    font-family: var(--font-title);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.85);
+    letter-spacing: 0.04em;
+}
+
+@media (max-width: 767px) {
+    .preference-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .preference-row {
+        grid-template-columns: 1fr;
+        gap: 0.35rem;
+    }
+
+    .recommendation-item {
+        flex-direction: column;
+    }
+}

@@ -6,6 +6,8 @@ use App\Http\Requests\Project\IndexProjectRequest;
 use App\Models\EmissionCalculation;
 use App\Models\Project;
 use App\Services\ProjectRecommendationService;
+use App\Services\SawRecommendationService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class ProjectController extends Controller
@@ -15,7 +17,9 @@ class ProjectController extends Controller
     ) {}
 
     /**
-     * Halaman list semua proyek (Katalog Adaptif)
+     * Halaman proyek: katalog (alur pembelian legacy) + rekomendasi
+     * individual berbasis personalized SAW (rule-based filtering -> SAW
+     * -> filter kategori, maksimal 5 per kategori).
      */
     public function index(IndexProjectRequest $request)
     {
@@ -25,7 +29,7 @@ class ProjectController extends Controller
         $emission = null;
 
         if ($user && $user->isBuyer()) {
-            // Ambil data kalkulasi terakhir user dari database
+            // Reuse hasil kalkulasi emisi tersimpan (yang terakhir)
             $emission = EmissionCalculation::where('user_id', $user->id)
                 ->latest()
                 ->first();
@@ -33,6 +37,7 @@ class ProjectController extends Controller
 
         $search = trim((string) ($validated['search'] ?? ''));
         $sort = $validated['sort'] ?? 'relevant';
+        $category = $validated['category'] ?? null;
 
         $projects = Project::query()
             ->approved()
@@ -55,22 +60,47 @@ class ProjectController extends Controller
 
         $projects = $projects->paginate(9)->withQueryString();
 
-        // 2. Sediakan wadah kosong untuk rekomendasi proyek agar tidak memicu undefined variable
+        // Rekomendasi individual (hanya buyer): rule-based filtering -> SAW
+        // -> filter kategori (maksimal 5 per kategori).
         $recommendedProjects = collect();
+        $availableCategories = collect();
+        $sawWeights = null;
+        $preference = null;
+        $totalEligible = 0;
 
         if ($user?->isBuyer()) {
+            $preference = $user->projectPreference;
+            $eligible = $this->recommendationService->prepare(null)['eligible'];
+            $totalEligible = $eligible->count();
+            $availableCategories = $eligible
+                ->pluck('category')
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values();
+            $sawWeights = $this->recommendationService->weightsForUser($user);
             $recommendedProjects = $this->recommendationService
-                ->recommend($user, $emission, 3);
+                ->recommend($user, $emission, SawRecommendationService::DEFAULT_LIMIT, null, $category);
         }
 
-        // 4. Pastikan memanggil view 'index', bukan 'projects' lagi
-        return view('main_page.projects.projects', compact('projects', 'recommendedProjects', 'user', 'emission'));
+        return view('main_page.projects.projects', compact(
+            'projects',
+            'recommendedProjects',
+            'availableCategories',
+            'sawWeights',
+            'preference',
+            'totalEligible',
+            'user',
+            'emission',
+            'category',
+            'search',
+        ));
     }
 
     /**
      * Halaman detail satu proyek
      */
-    public function show($id)
+    public function show(Request $request, $id)
     {
         // 1. Ambil data (pakai find biasa dulu agar tidak langsung 404 kalau kosong)
         $project = Project::approved()->find($id);
@@ -79,13 +109,18 @@ class ProjectController extends Controller
             abort(404);
         }
 
-        // 3. Arahkan ke file resources/views/main_page/projects/show.blade.php
-        return view('main_page.projects.show', compact('project'));
-    }
+        // Konteks SAW bila proyek termasuk himpunan eligible (untuk buyer)
+        $sawContext = null;
+        $user = $request->user();
 
-    // public function boot(): void
-    // {
-    //     // 🔥 2. TAMBAHKAN BARIS INI AGAR PAGINATION OTOMATIS PAKAI CSS BOOTSTRAP 5
-    //     Paginator::useBootstrapFive();
-    // }
+        if ($user?->isBuyer()) {
+            $sawContext = $this->recommendationService->scoreProject($project, $user);
+
+            if ($sawContext->getAttribute('saw_score') === null) {
+                $sawContext = null;
+            }
+        }
+
+        return view('main_page.projects.show', compact('project', 'sawContext'));
+    }
 }

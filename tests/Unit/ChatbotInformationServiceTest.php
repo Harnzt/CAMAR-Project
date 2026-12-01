@@ -5,10 +5,11 @@ use App\Models\Project;
 use App\Models\User;
 use App\Services\ChatbotInformationService;
 use App\Services\ProjectRecommendationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Tests\TestCase;
 
-uses(TestCase::class);
+uses(TestCase::class, RefreshDatabase::class);
 
 function informationServiceWith(
     ?EmissionCalculation $emission,
@@ -91,11 +92,12 @@ function informationServiceEmission(): EmissionCalculation
 
 function informationServiceProject(): Project
 {
-    $project = new Project([
+    return Project::create([
         'name' => 'Mangrove Blue Carbon Riau',
         'company_name' => 'Riau Mangrove Project',
-        'category' => 'Blue Carbon',
+        'category' => 'Forestry & Land Use',
         'location' => 'Riau, Indonesia',
+        'country' => 'Indonesia',
         'standard' => 'Verra VCS',
         'verified_year' => 2025,
         'verification_status' => 'approved',
@@ -105,12 +107,10 @@ function informationServiceProject(): Project
         'area_ha' => 700,
         'co2_per_year' => 12000,
         'families_impacted' => 240,
+        'eligible_supply' => 69,
         'description' => 'Restorasi ekosistem mangrove di pesisir Riau.',
         'methodology' => 'Restorasi dan perlindungan mangrove.',
     ]);
-    $project->id = 4;
-
-    return $project;
 }
 
 test('it explains the dominant scope and activity from a saved emission', function () {
@@ -155,7 +155,7 @@ test('it returns current project information without overstating certification',
         ->and($verification['text'])->toContain('belum dapat dikonfirmasi');
 });
 
-test('it explains recommendation using the configured weighted scoring', function () {
+test('it explains recommendation using personalized SAW scoring', function () {
     $answer = informationServiceWith(
         informationServiceEmission(),
         informationServiceProject()
@@ -166,14 +166,39 @@ test('it explains recommendation using the configured weighted scoring', functio
     );
 
     expect($answer['custom']['type'])->toBe('recommendation_explanation_result')
-        ->and($answer['custom']['breakdown'])->toMatchArray([
-            'emission_match' => 7.0,
-            'budget_match' => 25.0,
-            'stock_coverage' => 20.0,
-            'location_match' => 10.0,
-            'verification' => 10.0,
-        ])
-        ->and($answer['text'])->toContain('aturan pembobotan CAMAR');
+        ->and($answer['custom']['eligible'])->toBeTrue()
+        ->and($answer['custom']['saw']['rank'])->toBe(1)
+        // quality null -> 0.5; standard unik -> 1; price null -> 0.5;
+        // lokasi cocok (Riau/Indonesia) -> 1; supply unik -> 1; V = 0.8
+        ->and($answer['custom']['saw']['score'])->toEqualWithDelta(0.8, 1e-9)
+        ->and($answer['text'])->toContain('Simple Additive Weighting')
+        ->and($answer['text'])->toContain('skor SAW 0,800')
+        ->and($answer['text'])->toContain('peringkat 1');
+});
+
+test('it explains that a non-eligible project is filtered out by the rules', function () {
+    $ineligible = Project::create([
+        'name' => 'Proyek Supply Habis',
+        'company_name' => 'PT Habis',
+        'category' => 'Agriculture',
+        'location' => 'Riau, Indonesia',
+        'country' => 'Indonesia',
+        'verification_status' => 'approved',
+        'eligible_supply' => 0,
+    ]);
+
+    $answer = informationServiceWith(
+        informationServiceEmission(),
+        $ineligible
+    )->answer(
+        'recommendation_explanation_request',
+        'mengapa Proyek Supply Habis direkomendasikan',
+        informationServiceBuyer()
+    );
+
+    expect($answer['custom']['type'])->toBe('recommendation_explanation_result')
+        ->and($answer['custom']['eligible'])->toBeFalse()
+        ->and($answer['text'])->toContain('tidak termasuk himpunan proyek layak');
 });
 
 test('it calculates remaining emissions from successful orders and excludes pending orders', function () {

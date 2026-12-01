@@ -39,6 +39,7 @@ const EF_DB = {
         flight_int_long:  { ef: 0.1950, unit: 'kgCO₂e/pax·km', ref: 'Intl >3700km' },
         train:            { ef: 0.0370, unit: 'kgCO₂e/pax·km', ref: 'Kereta' },
         bus:              { ef: 0.0890, unit: 'kgCO₂e/pax·km', ref: 'Bus' },
+        ojol:             { ef: 0.1130, unit: 'kgCO₂e/pax·km', ref: 'Ojek Online' },
     },
 
     // ── KELAS KABIN PESAWAT (pengali lembar acuan: 1 / 1,5 / 2) ──────────────
@@ -562,6 +563,8 @@ function addRow(group) {
     newRow.querySelectorAll('select').forEach(s => s.selectedIndex = 0);
     newRow.querySelectorAll('.flight-distance-hint').forEach(h => h.textContent = 'Pilih asal dan tujuan bandara');
     newRow.querySelectorAll('.ef-chip[data-ef-group]').forEach(c => c.textContent = '—');
+    newRow.querySelectorAll('.unit-stat').forEach(u => u.textContent = 'Liter/thn');
+    newRow.querySelectorAll('.unit-dynamic[data-for="p_energy_fuel"]').forEach(u => u.textContent = 'kg/bln');
 
     container.appendChild(newRow);
     updateTransitModeFields(newRow);
@@ -577,6 +580,8 @@ function removeRow(btn) {
         row.querySelectorAll('select').forEach(s => s.selectedIndex = 0);
         row.querySelectorAll('.flight-distance-hint').forEach(h => h.textContent = 'Pilih asal dan tujuan bandara');
         row.querySelectorAll('.ef-chip[data-ef-group]').forEach(c => c.textContent = '—');
+        row.querySelectorAll('.unit-stat').forEach(u => u.textContent = 'Liter/thn');
+        row.querySelectorAll('.unit-dynamic[data-for="p_energy_fuel"]').forEach(u => u.textContent = 'kg/bln');
         updateTransitModeFields(row);
     } else {
         row.remove();
@@ -588,9 +593,28 @@ function removeRow(btn) {
 // EF CHIP UPDATER
 // ═══════════════════════════════════════════════════════════════════════════════
 
+function getStationaryFuelUnit(fuelKey) {
+    if (['lpg', 'coal', 'coal_bit'].includes(fuelKey)) return 'kg/thn';
+    if (['natgas', 'naturalgas', 'cng'].includes(fuelKey)) return 'Nm³/thn';
+    return 'Liter/thn';
+}
+
+function getPersonalEnergyUnit(fuelKey) {
+    if (fuelKey === 'cng') return 'm³/bln';
+    if (fuelKey === 'kerosene') return 'Liter/bln';
+    return 'kg/bln';
+}
+
 function updateEfChip(selectEl, group) {
     const val  = selectEl.value;
     const row  = selectEl.closest('.entry-row');
+    if (group === 'c_stat') {
+        const unitStat = row?.querySelector('.unit-stat');
+        if (unitStat) unitStat.textContent = getStationaryFuelUnit(val);
+    } else if (group === 'p_energy') {
+        const unitEnergy = row?.querySelector('.unit-dynamic[data-for="p_energy_fuel"]');
+        if (unitEnergy) unitEnergy.textContent = getPersonalEnergyUnit(val);
+    }
     const chip = row?.querySelector(`.ef-chip[data-ef-group="${group}"]`);
     if (!chip) return;
 
@@ -615,7 +639,7 @@ function updateEfChip(selectEl, group) {
     }
 
     if (efData) {
-        chip.innerHTML = `${efData.display || efData.ef} ${efData.unit}<br><small>${efData.ref}</small>`;
+        chip.innerHTML = `${efData.display !== undefined ? efData.display : efData.ef} ${efData.unit}<br><small>${efData.ref}</small>`;
     } else {
         chip.textContent = '—';
     }
@@ -786,9 +810,9 @@ function calcCompanyAll() {
     });
 
     let train = 0;
-    rowPairs('c_train_class','c_train_km').forEach(([cls, km]) => {
+    rowTriples('c_train_class','c_train_pax','c_train_km').forEach(([cls, pax, km]) => {
         const ef = getTrainEF(cls);
-        if (ef) train += km * ef.ef;
+        if (ef) train += pax * km * ef.ef;
     });
 
     return { stat, mobile, elec, flight, hotel, train };
@@ -898,10 +922,12 @@ function buildScopeDetails(mode) {
             add('scope3', 'Akomodasi hotel', `${rooms} kamar × ${nights} malam`, qty, 'kamar-malam', EF_DB.hotel.ef, qty * EF_DB.hotel.ef);
         });
         document.querySelectorAll('[data-group="c_train"]').forEach(row => {
-            const clsEl = row.querySelector('[name="c_train_class[]"]');
-            const km = num(row.querySelector('[name="c_train_km[]"]'));
+            const clsEl = row.querySelector('[name="c_train_class[]"]'), pax = num(row.querySelector('[name="c_train_pax[]"]')), km = num(row.querySelector('[name="c_train_km[]"]'));
             const ef = getTrainEF(clsEl?.value);
-            if (ef) add('scope3', 'Perjalanan kereta', selectText(clsEl), km, 'penumpang-km', ef.ef, km * ef.ef);
+            if (ef) add('scope3', 'Perjalanan kereta', `${selectText(clsEl)}; ${pax} penumpang`, km * pax, 'penumpang-km / tahun', ef.ef, km * pax * ef.ef, {
+                passengers: pax,
+                distance_km: km,
+            });
         });
     }
     return scopes;
@@ -1177,6 +1203,8 @@ function resetCalculator() {
     });
     document.querySelectorAll('.flight-distance-hint').forEach(h => h.textContent = 'Pilih asal dan tujuan bandara');
     document.querySelectorAll('.ef-chip[data-ef-group]').forEach(c => c.textContent = '—');
+    document.querySelectorAll('.unit-stat').forEach(u => u.textContent = 'L/kg/Nm³');
+    document.querySelectorAll('.unit-dynamic[data-for="p_energy_fuel"]').forEach(u => u.textContent = 'kg/bln');
     document.querySelectorAll('.preview-value').forEach(el => el.textContent = '0');
     updateAllTransitModeFields();
 
@@ -1261,7 +1289,7 @@ window.saveCalculationToDatabase = function(e) {
             const recommendationEl = document.getElementById('rekomendasi-proyek');
             if (recommendationEl && res.data && res.data.proyek) {
                 const scoreLabel = (res.data.skor_rekomendasi !== null && res.data.skor_rekomendasi !== undefined)
-                    ? ` (${Number(res.data.skor_rekomendasi).toFixed(0)}% cocok)`
+                    ? ` (skor SAW ${Number(res.data.skor_rekomendasi).toFixed(3)})`
                     : '';
                 recommendationEl.textContent = res.data.proyek + scoreLabel;
                 recommendationEl.title = Array.isArray(res.data.alasan_rekomendasi) ? res.data.alasan_rekomendasi.join(' ') : '';

@@ -165,6 +165,9 @@ class CalculatorController extends Controller
                 ->recommend($user, $calculation, 1)
                 ->first();
             $namaProyek = $recommendedProject ? $recommendedProject->name : 'Reforestasi Mangrove Pesisir';
+            $skorSaw = $recommendedProject && $recommendedProject->getAttribute('saw_score') !== null
+                ? round((float) $recommendedProject->saw_score, 4)
+                : null;
 
             // 3. Kirim balik data untuk ditampilkan di halaman
             return response()->json([
@@ -173,8 +176,8 @@ class CalculatorController extends Controller
                     'total_kg' => number_format($totalKg, 2),
                     'biaya' => 'Rp '.number_format($estimasiBiaya, 0, ',', '.'),
                     'proyek' => $namaProyek,
-                    'skor_rekomendasi' => $recommendedProject?->recommendation_score,
-                    'alasan_rekomendasi' => $recommendedProject?->recommendation_reasons ?? [],
+                    'skor_rekomendasi' => $skorSaw,
+                    'alasan_rekomendasi' => $recommendedProject?->saw_reasons ?? [],
                 ],
             ]);
         } catch (\Exception $e) {

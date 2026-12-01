@@ -23,6 +23,11 @@ class RegisterRequest extends FormRequest
             'confirm_password' => ['required', 'same:password'],
             'address' => ['required', 'string', 'max:500'],
             'phone' => ['required', 'string', 'max:20'],
+            'country' => ['required', 'string', 'max:100'],
+            'province' => ['required', 'string', 'max:100'],
+            'regency' => ['required', 'string', 'max:100'],
+            'district' => ['required', 'string', 'max:100'],
+            'postal_code' => ['required', 'digits:5'],
             'email' => ['required', 'email', 'unique:users,email'],
         ];
 

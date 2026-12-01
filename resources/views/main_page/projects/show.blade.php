@@ -24,27 +24,24 @@
         <div class="left-column">
             <div class="project-header">
                 <h1 class="project-title">{{ $project->name }}</h1>
+                @if($project->project_code)
+                    <div class="project-code-line">ID Proyek: {{ $project->project_code }}</div>
+                @endif
             </div>
 
-            <div class="project-hero" id="heroImage">
-                <img src="{{ $project->image_url }}" alt="{{ $project->name }}" id="heroImg">
-                <div class="hero-overlay"></div>
-
+            <div class="project-hero project-hero--text" id="heroImage">
                 <div class="hero-badge">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
                     </svg>
                     <span class="project-category">{{ $project->category }}</span>
                 </div>
-            </div>
-
-            <div class="project-gallery">
-                <div class="thumb-item active"><img src="{{ $project->image_url }}" alt="Thumbnail 1"></div>
-                @if(!empty($project->gallery_images))
-                    @foreach(json_decode($project->gallery_images) as $index => $img)
-                        <div class="thumb-item"><img src="{{ asset('images/' . $img) }}" alt="Thumbnail {{ $index + 2 }}"></div>
-                    @endforeach
-                @endif
+                <div class="project-hero__meta">
+                    <span>Standar: {{ $project->standard ?? '-' }}</span>
+                    <span>Registri: {{ $project->registry_status ?? 'CAMAR' }}</span>
+                    <span>Vintage: {{ $project->vintage_year ?? '-' }}</span>
+                    <span>Region: {{ $project->region ?? $project->location ?? '-' }}</span>
+                </div>
             </div>
 
             {{-- KONDISIONAL: Jika user adalah BUYER, Kotak Detail Proyek TETAP berada di Sebelah Kiri --}}
@@ -62,15 +59,24 @@
                             <h3>Tentang Proyek</h3>
                             <p>{!! nl2br(e($project->description)) !!}</p>
                         </div>
-                        
+
                         <div class="tab-pane" id="metodologi">
                             <h3>Standar & Verifikasi</h3>
                             <p>{{ $project->methodology ?? 'Proyek ini diverifikasi menggunakan standar komoditas karbon nasional dengan transparansi penuh.' }}</p>
+                            @if($project->certifications)
+                                <p class="project-certifications">Sertifikasi tercatat: {{ $project->certifications }}</p>
+                            @endif
                         </div>
-                        
+
                         <div class="tab-pane" id="dampak">
                             <h3>Contribusi Keberlanjutan</h3>
                             <p>Mereduksi emisi CO₂e sekaligus mengalokasikan pendanaan langsung untuk pemberdayaan masyarakat sekitar tapak proyek.</p>
+                            <ul class="project-credit-facts">
+                                <li>Kredit diterbitkan: {{ number_format($project->credits_issued ?? 0) }} ton CO₂e</li>
+                                <li>Kredit sudah di-retire: {{ number_format($project->credits_retired ?? 0) }} ton CO₂e</li>
+                                <li>Kredit tersisa di registry: {{ number_format($project->credits_remaining ?? 0) }} ton CO₂e</li>
+                                <li>Eligible supply 2021+ (untuk rekomendasi): {{ $project->eligible_supply !== null ? number_format((float) $project->eligible_supply, 0, ',', '.') : '-' }} ton CO₂e</li>
+                            </ul>
                         </div>
                         <div class="tab-pane" id="location">
                             <p class="project-location">
@@ -78,10 +84,31 @@
                                     <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
                                     <circle cx="12" cy="10" r="3"/>
                                 </svg>
-                                {{ $project->location ?? 'Indonesia' }}
+                                {{ $project->country ?? $project->location ?? 'Indonesia' }}
                             </p>
                         </div>
                     </div>
+                </div>
+            @endif
+
+            {{-- Konteks ranking SAW proyek ini untuk akun buyer --}}
+            @if($sawContext !== null)
+                <div class="saw-context-card">
+                    <h3 class="saw-context-card__title">Posisi Proyek Ini untuk Anda</h3>
+                    <div class="saw-context-card__score">
+                        <span>Skor SAW</span>
+                        <strong>{{ number_format((float) $sawContext->saw_score, 3, ',', '.') }}</strong>
+                    </div>
+                    <div class="saw-context-card__rank">
+                        Peringkat #{{ $sawContext->saw_rank }} pada himpunan proyek layak untuk akun Anda.
+                    </div>
+                    @if(!empty($sawContext->saw_reasons))
+                        <ul class="saw-context-card__reasons">
+                            @foreach($sawContext->saw_reasons as $reason)
+                                <li>{{ $reason }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </div>
             @endif
         </div>
@@ -120,15 +147,33 @@
                 </div>
 
                 <div class="pc-pricing">
-                    <div class="price-label">Harga per Kredit Karbon</div>
-                    <div class="price-main">
-                        <span class="price-currency">Rp</span>
-                        <span class="price-amount">
-                            {{ number_format($project->price_per_ton, 0, ',', '.') }}
-                        </span>
-                        <span class="price-unit">/ton CO₂</span>
-                    </div>
-                    <div class="price-note">Termasuk sertifikat &amp; biaya registry</div>
+                    @if($project->price_per_ton !== null)
+                        <div class="price-label">Harga per Kredit Karbon</div>
+                        <div class="price-main">
+                            <span class="price-currency">Rp</span>
+                            <span class="price-amount">
+                                {{ number_format($project->price_per_ton, 0, ',', '.') }}
+                            </span>
+                            <span class="price-unit">/ton CO₂</span>
+                        </div>
+                        <div class="price-note">Termasuk sertifikat &amp; biaya registry</div>
+                    @elseif($project->price_per_ton_usd !== null)
+                        <div class="price-label">Harga Terbuka per Ton</div>
+                        <div class="price-main">
+                            <span class="price-currency">$</span>
+                            <span class="price-amount">
+                                {{ number_format((float) $project->price_per_ton_usd, 2, ',', '.') }}
+                            </span>
+                            <span class="price-unit">/ton CO₂e (USD)</span>
+                        </div>
+                        <div class="price-note">
+                            Harga pasar {{ Str::limit((string) $project->price_source, 80, '…') }}
+                        </div>
+                    @else
+                        <div class="price-label">Harga</div>
+                        <div class="price-main"><span class="price-amount">-</span></div>
+                        <div class="price-note">Harga per ton belum tersedia untuk proyek ini.</div>
+                    @endif
                 </div>
 
 
@@ -205,7 +250,7 @@
 <script src="https://app.sandbox.midtrans.com/snap/v1/snap.js" data-client-key="{{ config('midtrans.client_key') }}"></script>
 <script src="{{ asset('js/show.js') }}"></script>
 <script>
-    const PRICE_PER_TON = {{ $project->price_per_ton }};
+    const PRICE_PER_TON = {{ $project->price_per_ton ?? 0 }};
     const STOCK = {{ $project->stock_available ?? 9999 }};
 
     document.addEventListener('DOMContentLoaded', () => {

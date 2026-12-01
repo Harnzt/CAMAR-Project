@@ -115,17 +115,21 @@ test('project catalog newest sort uses creation date', function () {
         ->assertSeeInOrder([$new->name, $old->name]);
 });
 
-test('guest catalog links to public detail and uses image fallback', function () {
+test('guest catalog links to public detail without project images', function () {
     $project = createCatalogTestProject(['name' => 'Proyek Tanpa Gambar', 'image' => null]);
 
     $this->get(route('projects.index'))
         ->assertOk()
         ->assertSee(route('projects.show', $project->id), false)
-        ->assertSee(asset('images/placeholder-project.jpg'), false);
+        ->assertDontSee('images/placeholder-project.jpg', false)
+        ->assertDontSee('project-image', false)
+        ->assertDontSee('project-card__image', false);
 
     $this->get(route('projects.show', $project->id))
         ->assertOk()
-        ->assertSee($project->name);
+        ->assertSee($project->name)
+        ->assertDontSee('images/placeholder-project.jpg', false)
+        ->assertDontSee('project-gallery', false);
 });
 
 test('project detail disables purchase controls when stock is empty', function () {
@@ -140,7 +144,7 @@ test('project detail disables purchase controls when stock is empty', function (
         ->assertDontSee('id="addToCartBtn"', false);
 });
 
-test('recommendation breakdown labels price fit instead of budget', function () {
+test('buyer sees personalized SAW recommendations with criteria labels', function () {
     $buyer = createCatalogTestBuyer();
     EmissionCalculation::create([
         'user_id' => $buyer->id,
@@ -152,12 +156,22 @@ test('recommendation breakdown labels price fit instead of budget', function () 
         'estimated_cost' => 26250,
         'price_per_ton' => 150000,
     ]);
-    createCatalogTestProject(['name' => 'Proyek Rekomendasi Katalog']);
+    createCatalogTestProject([
+        'name' => 'Proyek Rekomendasi Katalog',
+        'eligible_supply' => 50,
+        'country' => 'Indonesia',
+        'location' => 'Jawa Barat, Indonesia',
+    ]);
 
     $this->actingAs($buyer)
         ->get(route('projects.index'))
         ->assertOk()
-        ->assertSee('Kesesuaian harga')
+        ->assertSee('Rekomendasi Proyek untuk Anda')
+        ->assertSee('Kualitas & Sertifikasi')
+        ->assertSee('Kesesuaian Lokasi')
+        ->assertSee('Preferensi Kriteria (skala 1–5)')
+        ->assertSee('Proyek Rekomendasi Katalog')
+        ->assertDontSee('/35')
         ->assertDontSee('Anggaran ');
 });
 
@@ -167,8 +181,9 @@ test('admin project form only accepts canonical categories', function () {
     $this->actingAs($admin)
         ->get(route('admin.projects.create'))
         ->assertOk()
-        ->assertSee('Forestry &amp; Nature-Based', false)
-        ->assertSee('Renewable Energy');
+        ->assertSee('Household &amp; Community', false)
+        ->assertSee('Renewable Energy')
+        ->assertSee('Forestry &amp; Land Use', false);
 
     $this->actingAs($admin)
         ->post(route('admin.projects.store'), catalogProjectPayload(['category' => 'Kategori Bebas']))

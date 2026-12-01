@@ -2,19 +2,27 @@
 
 namespace App\Models;
 
+use App\Services\ProjectEligibilityService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Project extends Model
 {
+    /**
+     * Kategori proyek mengikuti klasifikasi dataset
+     * (Scope, Voluntary Registry Offsets Database).
+     */
     public const CATEGORIES = [
-        'Forestry & Nature-Based',
-        'Blue Carbon',
+        'Household & Community',
+        'Forestry & Land Use',
         'Renewable Energy',
-        'Energy Efficiency',
-        'Agriculture & Land Use',
         'Waste Management',
-        'Other',
+        'Chemical Processes',
+        'Industrial & Commercial',
+        'Agriculture',
+        'Transportation',
+        'Engineered Removal',
+        'Carbon Capture & Storage',
     ];
 
     // 1. Definisikan nama tabel (HANYA SEKALI)
@@ -44,6 +52,23 @@ class Project extends Model
         'description',
         'methodology',
         'image',
+        'project_code',
+        'registry',
+        'registry_status',
+        'project_type',
+        'reduction_removal',
+        'region',
+        'country',
+        'credits_issued',
+        'credits_retired',
+        'credits_remaining',
+        'vintage_year',
+        'estimated_annual_reductions',
+        'certifications',
+        'eligible_supply',
+        'price_per_ton_usd',
+        'price_source',
+        'price_notes',
     ];
 
     // 3. Konversi tipe data otomatis
@@ -57,6 +82,13 @@ class Project extends Model
         'verified_year' => 'integer',
         'reviewed_at' => 'datetime',
         'submitted_at' => 'datetime',
+        'vintage_year' => 'integer',
+        'credits_issued' => 'integer',
+        'credits_retired' => 'integer',
+        'credits_remaining' => 'integer',
+        'estimated_annual_reductions' => 'integer',
+        'eligible_supply' => 'decimal:3',
+        'price_per_ton_usd' => 'decimal:2',
     ];
 
     public function orders(): HasMany
@@ -65,7 +97,8 @@ class Project extends Model
     }
 
     /**
-     * URL gambar — fallback ke placeholder jika kosong
+     * URL gambar — fallback ke placeholder jika kosong (hanya dipakai
+     * oleh proyek legacy yang memiliki file gambar).
      */
     protected $appends = ['image_url'];
 
@@ -81,12 +114,35 @@ class Project extends Model
         return asset('images/placeholder-project.jpg');
     }
 
+    public function hasImage(): bool
+    {
+        return $this->image !== null
+            && $this->image !== ''
+            && file_exists(public_path('images/'.$this->image));
+    }
+
     /**
-     * Harga dalam format Rupiah
+     * Harga dalam format Rupiah (proyek legacy).
      */
     public function getPriceFormattedAttribute(): string
     {
+        if ($this->price_per_ton === null) {
+            return '-';
+        }
+
         return 'Rp '.number_format($this->price_per_ton, 0, ',', '.');
+    }
+
+    /**
+     * Harga dataset dalam format USD.
+     */
+    public function getPriceUsdFormattedAttribute(): ?string
+    {
+        if ($this->price_per_ton_usd === null) {
+            return null;
+        }
+
+        return '$'.number_format((float) $this->price_per_ton_usd, 0, '.', ' ').'/ton';
     }
 
     /**
@@ -104,6 +160,26 @@ class Project extends Model
     public function scopeApproved($query)
     {
         return $query->where('verification_status', 'approved');
+    }
+
+    /**
+     * Proyek yang layak direkomendasikan (Rule-Based Filtering R1-R3,
+     * lihat ProjectEligibilityService). Dipakai katalog & rekomendasi
+     * agar konsisten dengan hasil service.
+     */
+    public function scopeEligible($query)
+    {
+        return $query
+            ->where(fn ($q) => $q
+                ->whereNull('registry_status')
+                ->orWhereNotIn('registry_status', ProjectEligibilityService::INACTIVE_STATUSES))
+            ->where(fn ($q) => $q
+                ->whereNull('verification_status')
+                ->orWhere('verification_status', 'approved'))
+            ->where('eligible_supply', '>', 0)
+            ->where('name', '!=', '')
+            ->where('category', '!=', '')
+            ->where('country', '!=', '');
     }
 
     public function reviewer()

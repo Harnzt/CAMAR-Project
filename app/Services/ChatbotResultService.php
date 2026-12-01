@@ -138,21 +138,33 @@ class ChatbotResultService
                 'company_name' => $project->company_name,
                 'category' => $project->category,
                 'location' => $project->location,
-                'price_per_ton' => (float) $project->price_per_ton,
-                'stock_available' => (int) $project->stock_available,
                 'standard' => $project->standard,
                 'verified_year' => $project->verified_year,
-                'score' => $project->recommendation_score,
-                'reasons' => $project->recommendation_reasons,
-                'recommendation_breakdown' => $project->recommendation_breakdown,
-                'dominant_scope' => $project->dominant_scope,
-                'recommendation_mode' => $project->recommendation_mode,
+                'project_code' => $project->project_code,
+                'vintage_year' => $project->vintage_year,
+                'eligible_supply' => $project->eligible_supply !== null
+                    ? (float) $project->eligible_supply
+                    : null,
+                'price_per_ton' => $project->price_per_ton !== null
+                    ? (float) $project->price_per_ton
+                    : null,
+                'price_per_ton_usd' => $project->price_per_ton_usd !== null
+                    ? (float) $project->price_per_ton_usd
+                    : null,
+                'stock_available' => (int) $project->stock_available,
+                'score' => $project->getAttribute('saw_score') !== null
+                    ? round((float) $project->saw_score, 4)
+                    : null,
+                'rank' => $project->getAttribute('saw_rank'),
+                'reasons' => $project->saw_reasons ?? null,
+                'saw_weights' => $project->getAttribute('saw_weights'),
                 'required_ton' => $requiredTon,
-                'total_offset_cost' => $requiredTon * (float) $project->price_per_ton,
-                'purchase_disclosure' => $this->purchaseDisclosureService->forProject(
-                    $project,
-                    $requiredTon
-                ),
+                'total_offset_cost' => $project->price_per_ton !== null
+                    ? $requiredTon * (float) $project->price_per_ton
+                    : null,
+                'purchase_disclosure' => $project->price_per_ton !== null
+                    ? $this->purchaseDisclosureService->forProject($project, $requiredTon)
+                    : null,
                 'url' => route('projects.show', $project->id),
             ])
             ->values()

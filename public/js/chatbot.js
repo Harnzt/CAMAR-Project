@@ -504,7 +504,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (project.score != null && Number.isFinite(score)) {
                     const scoreText = document.createElement('span');
                     scoreText.className = 'cami-project-score';
-                    scoreText.textContent = `Cocok ${Math.round(score)}%`;
+                    scoreText.textContent = project.rank
+                        ? `Skor SAW ${score.toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} · Peringkat #${project.rank}`
+                        : `Skor SAW ${score.toLocaleString('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
                     card.appendChild(scoreText);
                 }
 
@@ -544,7 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 const price = Number(project.price_per_ton);
-                if (Number.isFinite(price)) {
+                if (Number.isFinite(price) && price > 0) {
                     const priceText = document.createElement('span');
                     priceText.className = 'cami-project-price';
                     priceText.textContent = `${new Intl.NumberFormat('id-ID', {
@@ -553,6 +555,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         maximumFractionDigits: 0,
                     }).format(price)} / ton`;
                     card.appendChild(priceText);
+                } else {
+                    const priceUsd = Number(project.price_per_ton_usd);
+                    if (Number.isFinite(priceUsd) && priceUsd > 0) {
+                        const priceText = document.createElement('span');
+                        priceText.className = 'cami-project-price';
+                        priceText.textContent = `Harga terbuka: $${priceUsd.toLocaleString('id-ID')} / ton CO₂e (USD)`;
+                        card.appendChild(priceText);
+                    }
                 }
 
                 if (Number.isFinite(project.stock_available)) {
@@ -595,22 +605,25 @@ document.addEventListener('DOMContentLoaded', () => {
                     card.appendChild(reason);
                 }
 
-                const scoreBreakdown = project.recommendation_breakdown;
-                if (scoreBreakdown && typeof scoreBreakdown === 'object') {
-                    const criteria = [
-                        ['Sumber emisi', scoreBreakdown.emission_match, 35],
-                        ['Harga', scoreBreakdown.budget_match, 25],
-                        ['Kecukupan stok', scoreBreakdown.stock_coverage, 20],
-                        ['Lokasi', scoreBreakdown.location_match, 10],
-                        ['Standar tercatat', scoreBreakdown.verification, 10],
-                    ].filter((item) => Number.isFinite(Number(item[1])));
+                const sawWeights = project.saw_weights;
+                if (sawWeights && typeof sawWeights === 'object') {
+                    const labels = {
+                        quality: 'Kualitas & Sertifikasi',
+                        standard: 'Standar (Registry)',
+                        price: 'Harga per Ton',
+                        location: 'Kesesuaian Lokasi',
+                        supply: 'Ketersediaan Kredit',
+                    };
+                    const criteria = Object.entries(sawWeights)
+                        .filter(([, weight]) => Number.isFinite(Number(weight)))
+                        .map(([key, weight]) => `${labels[key] ?? key}: ${(Number(weight) * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}% bobot`);
 
                     if (criteria.length > 0) {
                         const breakdown = document.createElement('div');
                         breakdown.className = 'cami-score-breakdown';
-                        criteria.forEach(([label, earned, maximum]) => {
+                        criteria.forEach((label) => {
                             const criterion = document.createElement('span');
-                            criterion.textContent = `${label}: ${Number(earned).toLocaleString('id-ID')}/${maximum}`;
+                            criterion.textContent = label;
                             breakdown.appendChild(criterion);
                         });
                         card.appendChild(breakdown);

@@ -1,7 +1,7 @@
 @extends('main_page.layout.app')
 
 @section('title', 'Proyek Carbon Offset')
-@section('description', 'Proyek Carbon Offset - Pilih proyek verified carbon offset untuk mengurangi jejak karbon perusahaan Anda')
+@section('description', 'Proyek Carbon Offset - Rekomendasi proyek carbon offset personal berdasarkan preferensi Anda (SAW)')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/projects.css') }}">
@@ -12,13 +12,25 @@
 <script>
     const isLoggedIn = {{ Auth::check() ? 'true' : 'false' }};
     const userRole   = "{{ Auth::check() ? Auth::user()->role : 'guest' }}";
-    
+
     const userEmission = {
         total_kg: {{ $emission->total_kg ?? 0 }},
-        tree_equivalent: {{ $emission ? ($emission->total_kg / 22) : 0 }} 
+        tree_equivalent: {{ $emission ? ($emission->total_kg / 22) : 0 }}
     };
 </script>
 <script src="{{ asset('js/projects.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Tampilkan angka pada tiap slider preferensi
+        document.querySelectorAll('input[type="range"][data-preference-output]').forEach(function (slider) {
+            const output = document.getElementById(slider.dataset.preferenceOutput);
+            if (!output) return;
+            const update = function () { output.textContent = slider.value; };
+            slider.addEventListener('input', update);
+            update();
+        });
+    });
+</script>
 @endpush
 
 @section('content')
@@ -34,10 +46,10 @@
             <div class="projects-hero-content">
                 <h1 class="projects-hero-title">Proyek Carbon Offset</h1>
                 <p class="projects-hero-description">
-                    Pilih proyek verified carbon offset untuk mengurangi jejak karbon perusahaan Anda.
-                    Dukung proyek reforestasi, energi bersih, dan konservasi di seluruh Indonesia.
+                    Rekomendasi proyek carbon offset dipilih secara personal untuk Anda:
+                    proyek disaring berdasarkan aturan kelayakan, lalu di-rank dengan
+                    Simple Additive Weighting (SAW) memakai preferensi kriteria Anda.
                 </p>
-
             </div>
         </div>
     </section>
@@ -47,7 +59,7 @@
 
         @auth
             @if(Auth::user()->isBuyer())
-            {{-- SECTION: EMISSION STATS (Khusus Buyer) --}}
+            {{-- SECTION: EMISSION STATS (Khusus Buyer, hasil kalkulasi tersimpan) --}}
             <section class="emission-stats">
                 <div class="stats-card">
                     <div class="stats-icon">
@@ -90,8 +102,182 @@
             </section>
             @endif
         @endauth
-        
-        {{-- SECTION: SEARCH & SORT --}}
+
+        {{-- ===================================================== --}}
+        {{-- SECTION: REKOMENDASI PERSONAL (Rule-Based + SAW)   --}}
+        {{-- ===================================================== --}}
+        <section class="recommended-section mb-5" id="rekomendasi">
+            <div class="recommended-header">
+                <h2 class="recommended-title">Rekomendasi Proyek untuk Anda</h2>
+                <!-- <p class="recommended-subtitle">
+                    Dari {{ number_format($totalEligible) }} proyek yang lolos aturan kelayakan
+                    (status registry aktif, supply tersedia, atribut lengkap), proyek di bawah ini
+                    di-rank secara personal memakai Simple Additive Weighting (SAW) berdasarkan
+                    preferensi kriteria Anda.
+                </p> -->
+            </div>
+
+            @auth
+                @if(Auth::user()->isBuyer())
+
+                    @if(session('preference_updated'))
+                        <div class="preference-flash" role="status">
+                            Preferensi tersimpan — ranking di bawah sudah diperbarui dengan bobot baru Anda.
+                        </div>
+                    @endif
+
+                    <div class="preference-layout">
+                        {{-- Panel Preferensi Kriteria --}}
+                        <form method="POST" action="{{ route('recommendation.preferences.update', ['category' => $category]) }}"
+                              class="preference-panel">
+                            @csrf
+                            <h3 class="preference-panel__title">Preferensi Kriteria (skala 1–5)</h3>
+                            <p class="preference-panel__hint">
+                                Semakin tinggi nilai, semakin besar bobot kriteria dalam ranking Anda.
+                                Bobot dihitung sebagai prioritas &divide; total prioritas.
+                            </p>
+
+                            @foreach(\App\Services\SawRecommendationService::CRITERIA as $key => $criterion)
+                                @php
+                                    $importanceValue = $preference?->importance[$key]
+                                        ?? \App\Services\SawRecommendationService::DEFAULT_IMPORTANCE;
+                                    $weight = $sawWeights[$key] ?? null;
+                                @endphp
+                                <div class="preference-row">
+                                    <div class="preference-row__label">
+                                        <label for="pref-{{ $key }}">{{ $criterion['label'] }}</label>
+                                        <small>
+                                            @if($weight !== null)
+                                                bobot saat ini {{ number_format($weight * 100, 1) }}%
+                                            @endif
+                                        </small>
+                                    </div>
+                                    <input type="range" id="pref-{{ $key }}"
+                                           name="importance[{{ $key }}]"
+                                           min="1" max="5" step="1"
+                                           value="{{ $importanceValue }}"
+                                           data-preference-output="pref-out-{{ $key }}">
+                                    <span class="preference-row__output" id="pref-out-{{ $key }}">{{ $importanceValue }}</span>
+                                </div>
+                            @endforeach
+
+                            <button type="submit" class="btn-action btn-action--primary preference-submit">
+                                Simpan &amp; Urangi Ulang Ranking
+                            </button>
+                        </form>
+
+                        {{-- Filter Kategori (hanya penyaring hasil, maksimal 5 per kategori) --}}
+                        <form method="GET" action="{{ route('projects.index') }}" class="category-filter-panel">
+                            @if($search)
+                                <input type="hidden" name="search" value="{{ $search }}">
+                            @endif
+                            <label for="category-filter">Saring hasil rekomendasi berdasarkan kategori:</label>
+                            <div class="category-filter-panel__row">
+                                <select id="category-filter" name="category">
+                                    <option value="">Semua Kategori</option>
+                                    @foreach($availableCategories as $availableCategory)
+                                        <option value="{{ $availableCategory }}" @selected($category === $availableCategory)>
+                                            {{ $availableCategory }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn-action btn-action--secondary">Terapkan</button>
+                            </div>
+                            <p class="category-filter-panel__hint">
+                                Kategori hanya memfilter hasil; bobot dan skor SAW tetap dihitung
+                                pada seluruh proyek yang layak. Maksimal 5 proyek per kategori.
+                            </p>
+                        </form>
+                    </div>
+
+                    {{-- Kartu Rekomendasi Top 5 (tanpa gambar proyek) --}}
+                    <ol class="recommendation-list">
+                        @forelse($recommendedProjects as $project)
+                            @php
+                                $sawScore = $project->getAttribute('saw_score');
+                            @endphp
+                            <li class="recommendation-item">
+                                <div class="recommendation-item__rank" aria-label="Peringkat {{ $project->saw_rank }}">
+                                    #{{ $project->saw_rank }}
+                                </div>
+                                <div class="recommendation-item__body">
+                                    <div class="recommendation-item__head">
+                                        <h3 class="recommendation-item__title">{{ $project->name }}</h3>
+                                        <span class="recommendation-item__score" title="Skor SAW (0–1)">
+                                            SAW {{ $sawScore !== null ? number_format((float) $sawScore, 3, ',', '.') : '-' }}
+                                        </span>
+                                    </div>
+
+                                    <div class="recommendation-item__facts">
+                                        @if($project->project_code)
+                                            <span>ID: {{ $project->project_code }}</span>
+                                        @endif
+                                        <span>Kategori: {{ $project->category }}</span>
+                                        <span>
+                                            Negara: {{ $project->country ?? $project->location ?? '-' }}
+                                        </span>
+                                        <span>Standar: {{ $project->standard ?? '-' }}</span>
+                                        <span>Vintage: {{ $project->vintage_year ?? '-' }}</span>
+                                        <span>
+                                            Supply: {{ $project->eligible_supply !== null
+                                                ? number_format((float) $project->eligible_supply, 0, ',', '.')
+                                                : '-' }} ton CO₂e
+                                        </span>
+                                    </div>
+
+                                    @if(!empty($project->saw_reasons))
+                                        <ul class="recommendation-reasons">
+                                            @foreach($project->saw_reasons as $reason)
+                                                <li>{{ $reason }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
+
+                                    <div class="recommendation-item__footer">
+                                        <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--primary">
+                                            Detail Proyek
+                                        </a>
+                                        @if($project->price_per_ton_usd !== null)
+                                            <span class="recommendation-item__price">
+                                                ${{ number_format((float) $project->price_per_ton_usd, 2, ',', '.') }} / ton CO₂e
+                                            </span>
+                                        @elseif($project->price_per_ton !== null)
+                                            <span class="recommendation-item__price">
+                                                Rp {{ number_format((float) $project->price_per_ton, 0, ',', '.') }} / ton
+                                            </span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </li>
+                        @empty
+                            <li class="recommendation-empty">
+                                Belum ada proyek yang layak direkomendasikan
+                                @if($category) untuk kategori "{{ $category }}" @endif
+                                saat ini.
+                            </li>
+                        @endforelse
+                    </ol>
+                @else
+                    <div class="recommendation-cta">
+                        <p>
+                            Masuk sebagai <strong>buyer</strong> untuk melihat rekomendasi proyek
+                            yang dipersonalisasi berdasarkan preferensi Anda.
+                        </p>
+                    </div>
+                @endif
+            @endauth
+
+            @guest
+                <div class="recommendation-cta">
+                    <p>
+                        <a href="{{ route('login') }}">Masuk</a> sebagai buyer untuk melihat rekomendasi
+                        proyek yang dipersonalisasi berdasarkan preferensi Anda.
+                    </p>
+                </div>
+            @endguest
+        </section>
+
+        {{-- SECTION: SEARCH & SORT (Katalog) --}}
         <form method="GET" action="{{ route('projects.index') }}" class="search-sort-section" role="search">
             <div class="search-box">
                 <svg class="search-icon" viewBox="0 0 24 24" fill="currentColor">
@@ -112,115 +298,9 @@
             </div>
             <button type="submit" class="btn-action btn-action--primary search-submit">Cari</button>
         </form>
-        
-        @auth
-            {{-- BUYER ONLY: Section Rekomendasi Proyek (Smart Matching) --}}
-            @if(Auth::user()->isBuyer())
-                @if(isset($recommendedProjects) && $recommendedProjects->isNotEmpty())
-                    <section class="recommended-section mb-5">
-                        <div class="recommended-header">
-                            <h2 class="recommended-title">Rekomendasi Proyek untuk Anda</h2>
-                            <p class="recommended-subtitle">
-                                @if($emission)
-                                    Proyek yang paling sesuai dengan profil emisi dan kebutuhan offset Anda.
-                                @elseif($user?->isCompany())
-                                    Pilihan awal berdasarkan jenis industri perusahaan Anda. Hitung emisi untuk memperoleh skor kecocokan yang lebih akurat.
-                                @else
-                                    Pilihan proyek untuk memulai. Hitung emisi untuk memperoleh rekomendasi yang lebih akurat.
-                                @endif
-                            </p>
-                        </div>
-
-                        <div class="recommended-grid row g-4">
-                            @foreach($recommendedProjects as $project)
-                                <div class="col-md-6 col-lg-4">
-
-                                    <div class="project-card">
-
-                                        <span class="project-card__badge {{ !$emission ? 'project-card__badge--initial' : '' }}">
-                                            @if($emission)
-                                                Cocok {{ number_format($project->recommendation_score, 0) }}%
-                                            @else
-                                                {{ $project->recommendation_label }}
-                                            @endif
-                                        </span>
-                                        
-                                        <div class="project-image project-card__image">
-                                            <img src="{{ $project->image_url }}" alt="{{ $project->name }}">
-                                        </div>
-                                        
-                                        <div class="project-card__body">
-                                            <div class="project-card__category">{{ $project->category }}</div>
-                                            
-                                            <p class="project-card__company">{{ $project->company_name }}</p>
-                                            
-                                            <h3 class="project-card__title" line-clamp-2>{{ $project->name }}</h3>
-                                            
-                                            <div class="project-location">
-                                                <i class="fas fa-map-marker-alt"></i>
-                                                {{ $project->location ?? '-' }}
-                                            </div>
-                                                                            
-                                            <p class="project-card__description">{{ Str::limit($project->description, 100) }}</p>
-
-                                            @if($emission)
-                                                <div class="recommendation-summary">
-                                                    <div class="recommendation-score-row">
-                                                        <span>Skor kecocokan</span>
-                                                        <strong>{{ number_format($project->recommendation_score, 1) }}/100</strong>
-                                                    </div>
-                                                    <div class="recommendation-score-track">
-                                                        <div class="recommendation-score-fill"
-                                                            style="width: {{ min(100, $project->recommendation_score) }}%">
-                                                        </div>
-                                                    </div>
-
-                                                    <div class="recommendation-breakdown">
-                                                        <span>Emisi {{ $project->recommendation_breakdown['emission_match'] }}/35</span>
-                                                        <span>Kesesuaian harga {{ $project->recommendation_breakdown['budget_match'] }}/25</span>
-                                                        <span>Stok {{ $project->recommendation_breakdown['stock_coverage'] }}/20</span>
-                                                        <span>Lokasi {{ $project->recommendation_breakdown['location_match'] }}/10</span>
-                                                        <span>Standar {{ $project->recommendation_breakdown['verification'] }}/10</span>
-                                                    </div>
-
-                                                    <ul class="recommendation-reasons">
-                                                        @foreach($project->recommendation_reasons as $reason)
-                                                            <li>{{ $reason }}</li>
-                                                        @endforeach
-                                                    </ul>
-                                                </div>
-                                            @endif
-                                            
-                                            <div class="project-card__meta">
-                                                <div class="project-duration-wrapper">
-                                                    <span class="duration-icon">📅</span>
-                                                    <span class="project-duration">{{ $project->duration_months }} Bulan</span>
-                                                </div>
-                                                <span class="project-card__capacity">Stok: {{ number_format($project->stock_available) }} ton</span>
-                                            </div>
-                        
-                                            <div class="project-card__meta">
-                                                <span class="project-card__price">Rp {{ number_format($project->price_per_ton, 0, ',', '.') }} / ton</span>
-                                            </div>
-                                        </div>
-
-                                        <div class="project-card__footer">
-                                            <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--primary">Pilih Paket</a>
-                                        </div>
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                    </section>
-                @endif
-            @endif
-
-        @endauth
-
 
         {{-- ===================================================== --}}
-        {{-- SECTION: KATALOG PROYEK UTAMA                      --}}
-        {{-- Katalog proyek terverifikasi untuk pengunjung dan buyer. --}}
+        {{-- SECTION: KATALOG PROYEK UTAMA (tanpa gambar proyek) --}}
         {{-- ===================================================== --}}
         <section class="projects-grid-section all-projects-section">
             <div class="recommended-header">
@@ -236,27 +316,27 @@
                 @forelse($projects as $project)
                     <div class="col-md-6 col-lg-4" data-project-id="{{ $project->id }}">
                         <div class="project-card">
-                            
-                            <div class="project-card__image">
-                                <img src="{{ $project->image_url }}" alt="{{ $project->name }}">
+
+                            <div class="project-card__headband">
+                                <span class="project-card__category">{{ $project->category }}</span>
+                                @if($project->project_code)
+                                    <span class="project-card__code">{{ $project->project_code }}</span>
+                                @endif
                             </div>
 
                             <div class="project-card__body">
-                                <div class="project-card__category">{{ $project->category }}</div>
-                                
                                 <div class="project-card__company">{{ $project->company_name ?? 'CAMAR' }}</div>
-                                
+
                                 <h3 class="project-card__title" line-clamp-2>{{ $project->name }}</h3>
-                                <!-- <p class="project-company">{{ $project->company_name }}</p> -->
-                                
+
                                 <div class="project-location">
                                     <i class="fas fa-map-marker-alt"></i>
                                     {{ $project->location ?? '-' }}
                                 </div>
-                                
+
                                 <p class="project-card__description">{{ Str::limit($project->description, 100) }}</p>
-                                
-                                <div class="project-card__meta">   
+
+                                <div class="project-card__meta">
                                     <div class="project-duration-wrapper">
                                         <span class="duration-icon">📅 </span>
                                         <span class="project-duration">{{ $project->duration_months }} Bulan</span>
@@ -277,7 +357,6 @@
                                 @auth
                                     @if(Auth::user()->isBuyer())
                                         <a href="{{ route('projects.show', $project->id) }}" class="btn-action btn-action--primary">Pilih Paket</a>
-
                                     @endif
                                 @endauth
                             </div>
@@ -288,7 +367,6 @@
                         <div class="projects-empty"><p>Belum ada proyek yang tersedia saat ini.</p></div>
                     </div>
                 @endforelse
-
             </div>
         </section>
 

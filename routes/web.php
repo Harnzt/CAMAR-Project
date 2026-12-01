@@ -16,6 +16,7 @@ use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectPreferenceController;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -86,6 +87,11 @@ Route::middleware('auth')->group(function () {
     // Simpan Perhitungan
     Route::post('/calculator/store', [CalculatorController::class, 'store'])->middleware('role:buyer');
     Route::delete('/calculator/clear', [CalculatorController::class, 'clear'])->middleware('role:buyer')->name('calculator.clear');
+
+    // Preferensi kriteria rekomendasi SAW (khusus buyer)
+    Route::post('/recommendation/preferences', [ProjectPreferenceController::class, 'update'])
+        ->middleware('role:buyer')
+        ->name('recommendation.preferences.update');
     // Order (khusus buyer)
     Route::middleware('role:buyer')->group(function () {
         Route::post('/orders/store', [OrderController::class, 'store'])->name('orders.store');

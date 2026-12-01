@@ -28,10 +28,21 @@ class BuyerDashboardController extends Controller
                 'title' => $project->name,
                 'location' => $project->location,
                 'category' => $project->category,
-                'price_per_ton' => (float) $project->price_per_ton,
+                'price_per_ton' => $project->price_per_ton !== null ? (float) $project->price_per_ton : null,
                 'image_url' => $project->image_url,
-                'recommendation_score' => $project->recommendation_score,
-                'recommendation_reasons' => $project->recommendation_reasons,
+                'recommendation_score' => $project->getAttribute('saw_score') !== null
+                    ? round((float) $project->saw_score, 4)
+                    : null,
+                'recommendation_rank' => $project->getAttribute('saw_rank'),
+                'recommendation_reasons' => $project->saw_reasons ?? null,
+                'price_per_ton_usd' => $project->price_per_ton_usd !== null
+                    ? (float) $project->price_per_ton_usd
+                    : null,
+                'eligible_supply' => $project->eligible_supply !== null
+                    ? (float) $project->eligible_supply
+                    : null,
+                'vintage_year' => $project->vintage_year,
+                'standard' => $project->standard,
             ])
             ->values();
 

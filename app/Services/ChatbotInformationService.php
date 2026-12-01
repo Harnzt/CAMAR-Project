@@ -216,7 +216,7 @@ class ChatbotInformationService
         $emission = $this->latestEmission($user);
         if (! $emission) {
             return [
-                'text' => 'Belum ada hasil emisi untuk menjelaskan kecocokan proyek. Hitung emisi terlebih dahulu. Setelah itu, proyek dinilai dari kesesuaian sumber emisi (35 poin), harga (25), stok (20), lokasi (10), dan standar yang tercatat (10).',
+                'text' => 'Belum ada hasil emisi untuk menjelaskan kecocokan proyek. Hitung emisi terlebih dahulu. Rekomendasi CAMAR memakai metode Simple Additive Weighting (SAW): setiap proyek dinormalisasi pada lima kriteria — kualitas, standar, harga, lokasi, dan supply — lalu dikalikan bobot preferensimu yang tersimpan.',
                 'custom' => ['type' => 'recommendation_explanation_empty'],
             ];
         }
@@ -230,33 +230,58 @@ class ChatbotInformationService
 
         if (! $project) {
             return [
-                'text' => 'Belum ada proyek disetujui dengan stok tersedia yang dapat dijelaskan.',
+                'text' => 'Belum ada proyek yang layak (aktif di registry, supply tersedia, dan atribut lengkap) untuk dijelaskan.',
                 'custom' => ['type' => 'recommendation_explanation_empty'],
             ];
         }
 
-        $breakdown = $project->recommendation_breakdown ?? [];
-        $reasons = $project->recommendation_reasons ?? [];
-        $text = $project->name.' memperoleh skor kecocokan '
-            .$this->formatDecimal((float) $project->recommendation_score, 1)." dari 100.\n"
-            .'Rincian: sumber emisi '.($breakdown['emission_match'] ?? 0).'/35, harga '
-            .($breakdown['budget_match'] ?? 0).'/25, stok '
-            .($breakdown['stock_coverage'] ?? 0).'/20, lokasi '
-            .($breakdown['location_match'] ?? 0).'/10, dan standar '
-            .($breakdown['verification'] ?? 0).'/10.';
+        $score = $project->getAttribute('saw_score');
+
+        if ($score === null) {
+            $text = $project->name.' saat ini tidak termasuk himpunan proyek layak yang dapat direkomendasikan. Syarat kelayakan: status registry aktif, eligible supply 2021+ tersedia (lebih dari 0), dan atribut wajib (nama, kategori, negara/lokasi) terisi. Preferensi kriteria yang belum kamu set tidak menyebabkan proyek dikeluarkan.';
+
+            return [
+                'text' => $text,
+                'custom' => [
+                    'type' => 'recommendation_explanation_result',
+                    'calculation_id' => $emission->id,
+                    'eligible' => false,
+                    'recommendations' => [$this->projectCard($project, true)],
+                    'heading' => 'Alasan rekomendasi',
+                ],
+            ];
+        }
+
+        $rank = (int) $project->saw_rank;
+        $weights = $project->saw_weights ?? [];
+        $reasons = $project->saw_reasons ?? [];
+
+        $weightText = collect($weights)
+            ->map(fn (float $weight, string $key) => (SawRecommendationService::CRITERIA[$key]['label']).' '.number_format($weight * 100, 1).'%')
+            ->values()
+            ->implode(', ');
+
+        $text = $project->name.' memperoleh skor SAW '.$this->formatDecimal((float) $score, 3).' dari 1'
+            ." dan berada di peringkat {$rank} pada himpunan proyek layak untuk akunmu.\n"
+            .'Bobot kriteria mengikuti preferensimu (w = prioritas / total prioritas): '.$weightText.'.';
 
         if ($reasons !== []) {
             $text .= "\nAlasan utama: ".implode(' ', $reasons);
         }
 
-        $text .= '\nSkor ini adalah hasil aturan pembobotan CAMAR, bukan jaminan bahwa proyek tersebut satu-satunya pilihan terbaik.';
+        $text .= "\nSkor ini dihitung per akun dengan Simple Additive Weighting (kriteria benefit dinormalisasi x/max, kriteria cost min/x) dan dapat berubah jika preferensimu diperbarui.";
 
         return [
             'text' => $text,
             'custom' => [
                 'type' => 'recommendation_explanation_result',
                 'calculation_id' => $emission->id,
-                'breakdown' => $breakdown,
+                'eligible' => true,
+                'saw' => [
+                    'score' => (float) $score,
+                    'rank' => $rank,
+                    'weights' => $weights,
+                ],
                 'recommendations' => [$this->projectCard($project, true)],
                 'heading' => 'Alasan rekomendasi',
             ],
@@ -412,7 +437,7 @@ class ChatbotInformationService
         $project = $this->resolveProject($query);
         if (! $project) {
             $project = $this->recommendationService
-                ->recommend($user, $emission, 1)
+                ->recommend($user, $emission, 1, null, null, true)
                 ->first();
         }
 
@@ -829,11 +854,22 @@ class ChatbotInformationService
         ];
 
         if ($withRecommendation) {
-            $card['score'] = $project->recommendation_score;
-            $card['reasons'] = $project->recommendation_reasons;
-            $card['recommendation_breakdown'] = $project->recommendation_breakdown;
-            $card['dominant_scope'] = $project->dominant_scope;
+            $card['score'] = $project->getAttribute('saw_score') !== null
+                ? round((float) $project->saw_score, 4)
+                : null;
+            $card['rank'] = $project->getAttribute('saw_rank');
+            $card['reasons'] = $project->saw_reasons ?? null;
+            $card['saw_weights'] = $project->getAttribute('saw_weights');
         }
+
+        $card['project_code'] = $project->project_code;
+        $card['vintage_year'] = $project->vintage_year;
+        $card['eligible_supply'] = $project->eligible_supply !== null
+            ? (float) $project->eligible_supply
+            : null;
+        $card['price_per_ton_usd'] = $project->price_per_ton_usd !== null
+            ? (float) $project->price_per_ton_usd
+            : null;
 
         return $card;
     }

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,6 +20,11 @@ class User extends Authenticatable
         'email',
         'password',
         'phone',
+        'country',
+        'province',
+        'regency',
+        'district',
+        'postal_code',
         'address',
         'company_name',
         'industry',
@@ -196,6 +202,14 @@ class User extends Authenticatable
     public function emissionCalculations(): HasMany
     {
         return $this->hasMany(EmissionCalculation::class, 'user_id', 'id');
+    }
+
+    /**
+     * Preferensi kriteria SAW milik buyer (maksimal satu baris per user).
+     */
+    public function projectPreference(): HasOne
+    {
+        return $this->hasOne(UserProjectPreference::class);
     }
 
     public function hasEmissionCalculation(): bool

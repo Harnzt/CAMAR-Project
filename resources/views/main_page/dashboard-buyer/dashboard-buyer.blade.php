@@ -450,70 +450,60 @@
                 @if($recommendedProjects->count() > 0)
                     <div class="project-grid">
                         @foreach($recommendedProjects as $project)
+                            @php
+                                $dashboardSawScore = $project->getAttribute('saw_score');
+                            @endphp
                         <div class="project-card">
-                            <div class="project-badge {{ !$emission ? 'project-badge--initial' : '' }}" style="background: #26667F;">
-                                @if($emission)
-                                    Cocok {{ number_format($project->recommendation_score, 0) }}%
+                            <div class="project-badge" style="background: #26667F;">
+                                @if($dashboardSawScore !== null)
+                                    SAW {{ number_format((float) $dashboardSawScore, 2, ',', '.') }} · Peringkat #{{ $project->saw_rank }}
                                 @else
-                                    {{ $project->recommendation_label }}
+                                    Proyek layak
                                 @endif
-                            </div>
-                            <div class="project-image">
-                                <img src="{{ $project->image_url }}" alt="{{ $project->name }}">
-                                <div class="project-type-icon">
-                                    @switch($project->category)
-                                        @case('mangrove')  @break
-                                        @case('solar')     @break
-                                        @case('forest')    @break
-                                        @case('wind')      @break
-                                        @default          
-                                    @endswitch
-                                </div>
                             </div>
                             <div class="project-body">
                                 <h3 class="project-name">{{ $project->name }}</h3>
                                 <p class="project-company">{{ $project->company_name }}</p>
-                                <p class="project-desc">{{ Str::limit($project->description, 80) }}</p>
-                                @if($emission)
-                                    <div class="project-match">
-                                        <div class="project-match-head">
-                                            <span>Skor rekomendasi</span>
-                                            <strong>{{ number_format($project->recommendation_score, 1) }}/100</strong>
-                                        </div>
-                                        <div class="project-match-track">
-                                            <div class="project-match-fill"
-                                                style="width: {{ min(100, $project->recommendation_score) }}%">
-                                            </div>
-                                        </div>
-                                        <p>{{ $project->recommendation_reasons[0] ?? 'Proyek aktif dengan stok tersedia.' }}</p>
-                                    </div>
+                                @if($dashboardSawScore !== null && !empty($project->saw_reasons))
+                                    <p class="project-desc">{{ $project->saw_reasons[0] }}</p>
+                                @else
+                                    <p class="project-desc">{{ Str::limit($project->description, 80) }}</p>
                                 @endif
                                 <div class="project-stats">
-                                    <div class="project-stat">
-                                        <i class="fas fa-cloud"></i>
-                                        <span>{{ $project->co2_per_year }} ton CO₂/tahun</span>
-                                    </div>
-                                    <div class="project-stat">
-                                        <i class="fas fa-clock"></i>
-                                        <span>{{ $project->duration_months }} bulan</span>
-                                    </div>
+                                    @if($project->co2_per_year)
+                                        <div class="project-stat">
+                                            <i class="fas fa-cloud"></i>
+                                            <span>{{ $project->co2_per_year }} ton CO₂/tahun</span>
+                                        </div>
+                                    @endif
                                     <div class="project-stat">
                                         <i class="fas fa-map-marker-alt"></i>
-                                        <span>{{ $project->location }}</span>
+                                        <span>{{ $project->country ?? $project->location }}</span>
                                     </div>
-                                    @if($project->area_ha)
-                                    <div class="project-stat">
-                                        <i class="fas fa-expand-alt"></i>
-                                        <span>{{ number_format($project->area_ha) }} ha</span>
-                                    </div>
+                                    @if($project->vintage_year)
+                                        <div class="project-stat">
+                                            <i class="fas fa-calendar-alt"></i>
+                                            <span>Vintage {{ $project->vintage_year }}</span>
+                                        </div>
+                                    @endif
+                                    @if($project->eligible_supply !== null)
+                                        <div class="project-stat">
+                                            <i class="fas fa-layer-group"></i>
+                                            <span>{{ number_format((float) $project->eligible_supply, 0, ',', '.') }} ton tersedia</span>
+                                        </div>
                                     @endif
                                 </div>
                                 <div class="project-footer">
                                     <div class="project-price">
-                                        {{ $project->price_formatted }}
-                                        <span>/ton CO₂</span>
+                                        @if($project->price_per_ton_usd !== null)
+                                            ${{ number_format((float) $project->price_per_ton_usd, 2, ',', '.') }}
+                                            <span>/ton CO₂e</span>
+                                        @else
+                                            {{ $project->price_formatted }}
+                                            <span>/ton CO₂</span>
+                                        @endif
                                     </div>
-                                    <a href="{{ route('projects.show', $project->id) }}" class="btn-project">Pilih Paket</a>
+                                    <a href="{{ route('projects.show', $project->id) }}" class="btn-project">Detail</a>
                                 </div>
                             </div>
                         </div>
@@ -524,7 +514,7 @@
                         <div class="empty-icon"><i class="fas fa-seedling"></i></div>
                         <div>
                             <p>Belum ada proyek yang tersedia</p>
-                            <small>Proyek akan muncul di sini setelah admin menambahkan paket</small>
+                            <small>Proyek akan muncul di sini setelah ada proyek yang layak direkomendasikan</small>
                         </div>
                     </div>
                 @endif

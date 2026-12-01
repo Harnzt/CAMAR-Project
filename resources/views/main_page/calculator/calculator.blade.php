@@ -135,10 +135,10 @@
                             <div class="entry-fields">
                                 <div class="input-group">
                                     <label class="input-label">Jenis Bahan Bakar</label>
-                                    <select class="input-field select-field" name="p_energy_fuel[]" onchange="calcLive()">
+                                    <select class="input-field select-field" name="p_energy_fuel[]" onchange="updateEfChip(this, 'p_energy'); calcLive()">
                                         <option value="">-- Pilih Bahan Bakar --</option>
                                         <option value="lpg">LPG (Gas Tabung)</option>
-                                         <option value="cng">CNG (Gas Alam)</option>
+                                        <option value="cng">CNG (Gas Alam)</option>
                                     </select>
                                 </div>
                                 <div class="input-group">
@@ -193,20 +193,22 @@
                             <div class="entry-fields">
                                 <div class="input-group">
                                     <label class="input-label">Jenis Kendaraan</label>
-                                    <select class="input-field select-field" name="p_vehicle_type[]" onchange="updateVehicleFuel(this); calcLive()">
+                                    <select class="input-field select-field" name="p_vehicle_type[]" onchange="updateVehicleFuel(this); updateEfChip(this, 'p_vehicle'); calcLive()">
                                         <option value="">-- Pilih Kendaraan --</option>
-                                        <option value="car_petrol">Mobil Pribadi</option>
+                                        <option value="car_petrol">Mobil Bensin</option>
+                                        <option value="car_diesel">Mobil Diesel</option>
                                         <option value="motorcycle">Sepeda Motor</option>
                                     </select>
                                 </div>
                                 <div class="input-group">
                                     <label class="input-label">Jenis Bahan Bakar</label>
-                                    <select class="input-field select-field" name="p_vehicle_fuel[]" onchange="calcLive()">
+                                    <select class="input-field select-field" name="p_vehicle_fuel[]" onchange="updateEfChip(this, 'p_vehicle'); calcLive()">
                                         <option value="">-- Pilih BBM --</option>
                                         <option value="ron98">Bensin RON98</option>
                                         <option value="ron92">Bensin RON92</option>
                                         <option value="ron90">Bensin RON90</option>
                                         <option value="ron88">Bensin RON88</option>
+                                        <option value="diesel">Solar / Diesel</option>
                                     </select>
                                 </div>
                                 <div class="input-group">
@@ -324,7 +326,9 @@
                                     <label class="input-label">Moda Transportasi</label>
                                     <select class="input-field select-field" name="p_transit_mode[]" onchange="updateTransitModeFields(this); updateEfChip(this,'p_transit'); calcLive()">
                                         <option value="">-- Pilih Moda --</option>
+                                        <option value="bus">Bus</option>
                                         <option value="train">Kereta</option>
+                                        <option value="ojol">Ojek Online (Ojol)</option>
                                         <option value="plane">Pesawat</option>
                                     </select>
                                 </div>
@@ -493,12 +497,13 @@
                             <div class="entry-fields">
                                 <div class="input-group">
                                     <label class="input-label">Jenis Komoditas</label>
-                                    <select class="input-field select-field" name="p_food_type[]" onchange="calcLive()">
+                                    <select class="input-field select-field" name="p_food_type[]" onchange="updateEfChip(this, 'p_food'); calcLive()">
                                         <option value="">-- Pilih Pangan --</option>
+                                        <option value="rice">Beras / Nasi</option>
                                         <option value="beef">Daging Sapi / Kambing</option>
                                         <option value="poultry">Daging Ayam / Unggas</option>
                                         <option value="fish">Ikan / Seafood</option>
-                                        <option value="veg">Sayuran </option>
+                                        <option value="veg">Sayuran</option>
                                         <option value="egg">Telur</option>
                                         <option value="fruits">Buah-buahan</option>
                                         <option value="milk">Susu & Produk Susu</option>
@@ -559,7 +564,7 @@
                         </div>
                         <div class="input-group ef-display-group">
                             <label class="input-label">Faktor Emisi</label>
-                            <div class="ef-chip" data-ef-group="p_water">—</div>
+                            <div class="ef-chip">0,149 kgCO₂e/m³</div>
                         </div>
                     </div>
                     <div class="scope-preview">
@@ -597,7 +602,7 @@
                         </div>
                         <div class="input-group ef-display-group">
                             <label class="input-label">Faktor Emisi</label>
-                            <div class="ef-chip" data-ef-group="p_waste">—</div>
+                            <div class="ef-chip">0,4 kgCO₂e/kg</div>
                         </div>
                     </div>
                     <div class="scope-preview">
@@ -706,15 +711,17 @@
                                             <option value="solar_cn51">Minyak Solar CN51</option>
                                             <option value="solar_cn48">Minyak Solar CN48</option>
                                             <option value="diesel">Minyak Diesel</option>
+                                            <option value="minyakbakar">Minyak Bakar (MFO/HFO)</option>
                                             <option value="ron98">Bensin RON98</option>
                                             <option value="ron92">Bensin RON92</option>
                                             <option value="ron90">Bensin RON90</option>
                                             <option value="ron88">Bensin RON88</option>
-                                            <option value="lpg">LPG (Liquid Petroleum Gas)</option>
-                                            <option value="coal_bit">Batubara (Coal)</option>
-                                            <option value="natgas">Gas Alam</option>
-                                            <option value="avtur">Avtur</option>
                                             <option value="kerosene">Minyak Tanah</option>
+                                            <option value="lpg">LPG (Liquid Petroleum Gas)</option>
+                                            <option value="natgas">Gas Alam</option>
+                                            <option value="cng">CNG (Compressed Natural Gas)</option>
+                                            <option value="coal_bit">Batubara (Coal)</option>
+                                            <option value="avtur">Avtur</option>
                                         </select>
                                     </div>
                                     <div class="input-group">
@@ -910,7 +917,7 @@
                                 </div>
                                 <div class="input-group ef-display-group">
                                     <label class="input-label">Faktor Emisi</label>
-                                    <div class="ef-chip" data-ef-group="c_elec">0,80 kgCO₂e/kWh<br><small>Grid Jawa-Bali</small></div>
+                                    <div class="ef-chip">0,80 kgCO₂e/kWh<br><small>Grid Jawa-Bali</small></div>
                                 </div>
                             </div>
                             <button type="button" class="btn-remove-row" data-remove-row aria-label="Hapus baris"><i class="fas fa-times"></i></button>
@@ -1111,6 +1118,10 @@
                                             <option value="ekonomi">Ekonomi</option>
                                             <option value="bisnis">Bisnis</option>
                                         </select>
+                                    </div>
+                                    <div class="input-group">
+                                        <label class="input-label">Jumlah Pax</label>
+                                        <input type="number" class="input-field" name="c_train_pax[]" placeholder="1" min="0" step="1" oninput="calcLive()">
                                     </div>
                                     <div class="input-group">
                                         <label class="input-label">Jarak Tempuh</label>

@@ -33,6 +33,8 @@ class CarbonCalculationService
     private const TRANSIT_FACTORS = [
         'flight_dom' => 0.1330, 'flight_int_short' => 0.1530,
         'flight_int_long' => 0.1950, 'train' => 0.0370, 'bus' => 0.0890,
+        'ojol' => 0.1130,
+        'economy' => 1.0, 'business' => 1.5, 'first' => 2.0,
     ];
 
     /**
@@ -148,12 +150,21 @@ class CarbonCalculationService
             'flight_int_long' => 'Pesawat internasional jarak jauh',
             'train' => 'Kereta',
             'bus' => 'Bus',
+            'ojol' => 'Ojek Online (Ojol)',
+            'economy' => 'Pesawat (Ekonomi)',
+            'business' => 'Pesawat (Bisnis)',
+            'first' => 'Pesawat (First Class)',
         ];
         $foodLabels = [
             'beef' => 'Daging sapi',
             'poultry' => 'Unggas',
             'fish' => 'Ikan',
             'veg' => 'Sayuran',
+            'rice' => 'Beras / Nasi',
+            'egg' => 'Telur',
+            'fruits' => 'Buah-buahan',
+            'milk' => 'Susu & Produk Susu',
+            'dairy' => 'Susu & Produk Susu',
         ];
 
         $details = [
@@ -302,9 +313,11 @@ class CarbonCalculationService
             * self::HOTEL_FACTOR;
 
         $trainClass = $this->choice($data, 'train_class');
+        $trainPax = array_key_exists('train_pax', $data) ? $this->number($data, 'train_pax') : 1.0;
         $train = $trainClass === 'none'
             ? 0.0
-            : $this->number($data, 'train_km')
+            : $trainPax
+                * $this->number($data, 'train_km')
                 * $this->factor(self::TRAIN_FACTORS, $trainClass);
 
         $details = [
@@ -403,7 +416,9 @@ class CarbonCalculationService
                     'transport_mode' => 'train',
                     'transport_class' => $trainClass,
                     'distance_km' => $this->number($data, 'train_km'),
-                    'quantity' => $this->number($data, 'train_km'),
+                    'pax' => $trainPax,
+                    'passengers' => $trainPax,
+                    'quantity' => $trainPax * $this->number($data, 'train_km'),
                     'unit' => 'penumpang-km',
                     'emission_factor' => $trainClass === 'none' ? 0 : $this->factor(self::TRAIN_FACTORS, $trainClass),
                     'value_kg' => $train,

@@ -189,6 +189,94 @@ body {
   border-color: var(--green-500);
 }
 
+/* --- Hero teks (tanpa gambar proyek) --- */
+.project-hero--text {
+  height: auto;
+  min-height: 150px;
+  padding: 28px 24px;
+  background: linear-gradient(135deg, var(--green-900) 0%, #1c5b45 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.project-hero--text .hero-badge {
+  position: static;
+}
+
+.project-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.project-code-line {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green-700, #2f7d5c);
+}
+
+.project-certifications,
+.project-credit-facts li {
+  font-size: 14px;
+  color: var(--green-900);
+  line-height: 1.6;
+}
+
+.project-credit-facts {
+  margin-top: 12px;
+  padding-left: 20px;
+}
+
+/* --- Konteks ranking SAW --- */
+.saw-context-card {
+  margin-top: 28px;
+  background: #f2faf6;
+  border: 1px solid rgba(47, 125, 92, 0.25);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+}
+
+.saw-context-card__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--green-900);
+  margin-bottom: 12px;
+}
+
+.saw-context-card__score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--green-900);
+  margin-bottom: 6px;
+}
+
+.saw-context-card__score strong {
+  font-size: 20px;
+}
+
+.saw-context-card__rank {
+  font-size: 13px;
+  color: var(--green-700, #2f7d5c);
+  margin-bottom: 10px;
+}
+
+.saw-context-card__reasons {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--green-900);
+  line-height: 1.6;
+}
+
 /* --- Right Column Sidebar & Cards --- */
 .purchase-card {
   background: var(--white);

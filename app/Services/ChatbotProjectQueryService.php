@@ -218,10 +218,12 @@ class ChatbotProjectQueryService
             'verified_year' => $project->verified_year,
             'required_ton' => $requiredTon,
             'total_offset_cost' => round($requiredTon * (float) $project->price_per_ton, 2),
-            'score' => $project->recommendation_score,
-            'reasons' => $project->recommendation_reasons,
-            'recommendation_breakdown' => $project->recommendation_breakdown,
-            'dominant_scope' => $project->dominant_scope,
+            'score' => $project->getAttribute('saw_score') !== null
+                ? round((float) $project->saw_score, 4)
+                : null,
+            'rank' => $project->getAttribute('saw_rank'),
+            'reasons' => $project->saw_reasons ?? null,
+            'saw_weights' => $project->getAttribute('saw_weights'),
             'purchase_disclosure' => $this->purchaseDisclosureService
                 ->forProject($project, $requiredTon),
             'url' => route('projects.show', $project->id),
@@ -358,4 +360,3 @@ class ChatbotProjectQueryService
         return number_format($value, 2, ',', '.');
     }
 }
-    
