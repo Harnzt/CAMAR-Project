@@ -17,10 +17,9 @@ class ProjectController extends Controller
     ) {}
 
     /**
-     * Halaman proyek: katalog (dataset yang sama dengan rekomendasi,
-     * rule-based filtering) + rekomendasi individual berbasis personalized
-     * SAW (rule-based filtering -> SAW -> filter kategori, maksimal 5 per
-     * kategori).
+     * Halaman proyek: katalog (bisa dicari, diurutkan, dan disaring per
+     * kelompok) + panel rekomendasi personal berbasis SAW (skor global,
+     * lalu disaring berdasarkan kelompok & pencarian).
      */
     public function index(IndexProjectRequest $request)
     {
@@ -65,8 +64,8 @@ class ProjectController extends Controller
 
         $projects = $projects->paginate(9)->withQueryString();
 
-        // Rekomendasi individual (hanya buyer): filter kelompok (constraint,
-        // maksimal 1) lalu SAW biner 2 kriteria (harga + tahun vintage).
+        // Rekomendasi individual (hanya buyer): skor SAW global atas seluruh
+        // proyek approved, lalu disaring berdasarkan kelompok & pencarian.
         $recommendedProjects = collect();
         $availableCategories = Project::query()->approved()->distinct()->orderBy('category')->pluck('category');
         $sawWeights = null;

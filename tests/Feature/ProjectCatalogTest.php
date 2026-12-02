@@ -178,7 +178,7 @@ test('buyer sees personalized SAW recommendations with binary criteria toggles',
     ]);
     createCatalogTestProject(['name' => 'Proyek Rekomendasi Katalog', 'category' => 'IDTBS-RE']);
 
-    $this->actingAs($buyer)
+    $response = $this->actingAs($buyer)
         ->get(route('projects.index'))
         ->assertOk()
         ->assertSee('Rekomendasi Proyek untuk Anda')
@@ -186,6 +186,11 @@ test('buyer sees personalized SAW recommendations with binary criteria toggles',
         ->assertSee('Tahun Vintage')
         ->assertSee('Preferensi Kriteria')
         ->assertSee('Proyek Rekomendasi Katalog');
+
+    // Form preferensi harus POST langsung ke route (route hanya mendaftarkan POST,
+    // tidak ada spoofing @method('PATCH') yang akan memicu MethodNotAllowedHttpException).
+    $form = $response->getContent();
+    expect($form)->not->toContain('_method" value="PATCH"');
 });
 
 test('admin project form only accepts canonical categories', function () {

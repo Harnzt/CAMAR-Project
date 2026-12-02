@@ -106,7 +106,6 @@
                             {{-- Panel Preferensi Kriteria SAW (bobot biner 0/1) --}}
                             <form method="POST" action="{{ route('recommendation.preferences.update', $category ? ['category' => $category] : []) }}" class="preference-panel">
                                 @csrf
-                                @method('PATCH')
                                 {{-- Nilai default 0 agar kriteria yang tidak dicentang tetap terkirim sebagai 0 --}}
                                 <input type="hidden" name="importance[price]" value="0">
                                 <input type="hidden" name="importance[vintage]" value="0">

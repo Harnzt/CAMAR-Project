@@ -5,11 +5,20 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\UserProjectPreference;
 use App\Services\ProjectRecommendationService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class);
+
+beforeEach(function () {
+    Carbon::setTestNow('2026-01-01 00:00:00');
+});
+
+afterEach(function () {
+    Carbon::setTestNow();
+});
 
 function facadeTestProject(array $attributes = []): Project
 {
@@ -126,4 +135,39 @@ test('weightsForUser is individual per user and sums to one', function () {
     expect($service->weightsForUser($a))->toEqual(['price' => 1.0, 'vintage' => 0.0])
         ->and($service->weightsForUser($b))->toEqual(['price' => 0.0, 'vintage' => 1.0])
         ->and(array_sum($service->weightsForUser($c)))->toEqualWithDelta(1.0, 1e-9);
+});
+
+test('a category filter only narrows results without changing global SAW scores', function () {
+    // A dan B: IDTBS-RE. C: IDTBS (termurah + terlama, jadi memengaruhi
+    // normalisasi global). Filter hanya kategori A/B tidak boleh mengubah skor.
+    $buyer = facadeTestBuyer(['price' => 1, 'vintage' => 1]);
+
+    $a = facadeTestProject(['name' => 'Proyek A', 'category' => 'IDTBS-RE', 'price_per_ton' => 100000, 'vintage_year' => 2020]);
+    $b = facadeTestProject(['name' => 'Proyek B', 'category' => 'IDTBS-RE', 'price_per_ton' => 90000, 'vintage_year' => 2020]);
+    facadeTestProject(['name' => 'Proyek C', 'category' => 'IDTBS', 'price_per_ton' => 50000, 'vintage_year' => 2010]);
+
+    $service = app(ProjectRecommendationService::class);
+    $all = $service->recommend($buyer, null, 20);
+    $filtered = $service->recommend($buyer, null, 20, null, ['IDTBS-RE']);
+
+    // Hanya dua proyek IDTBS-RE yang tampil saat difilter.
+    expect($filtered->pluck('id')->sort()->values()->all())
+        ->toBe(collect([$a->id, $b->id])->sort()->values()->all());
+
+    // Skor & peringkat global identik dengan hasil tanpa filter (C ikut
+    // menghitung min harga / max umur global, tapi tidak mengubah skor A,B).
+    foreach (['a' => $a, 'b' => $b] as $key => $project) {
+        expect((float) $filtered->firstWhere('id', $project->id)->saw_score)
+            ->toEqualWithDelta((float) $all->firstWhere('id', $project->id)->saw_score, 1e-9)
+            ->and($filtered->firstWhere('id', $project->id)->saw_rank)
+            ->toBe($all->firstWhere('id', $project->id)->saw_rank);
+    }
+
+    // C termurah + terlama -> menang rank global 1; A/B tidak pernah rank 1
+    // walau di tampilan kategori IDTBS-RE A/B tampil sebagai "paling atas".
+    $c = $all->firstWhere('category', 'IDTBS');
+    expect($c->saw_rank)->toBe(1)
+        ->and($filtered->first()->saw_rank)->not->toBe(1)
+        ->and($filtered->pluck('saw_rank')->sort()->values()->all())
+        ->toBe($all->filter(fn ($p) => $p->category === 'IDTBS-RE')->pluck('saw_rank')->sort()->values()->all());
 });

@@ -8,16 +8,19 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Rekomendasi hibrida: Constraint-Based Filtering + SAW bentuk biner.
+ * Rekomendasi proyek: SAW biner 2 kriteria (harga + tahun vintage) dengan
+ * SKOR GLOBAL, lalu disaring untuk penyajian.
  *
- *   Tahap 1  Constraint-Based Filtering -> mempersempit berdasarkan
- *            KATEGORI/Kelompok proyek:
- *              - tepat 1 kelompok dipilih  -> filter kategori = kelompok tsb
- *              - 0 atau >1 kelompok dipilih -> seluruh proyek lolos
- *   Tahap 2-4  SAW 2 kriteria (harga + tahun vintage), bobot biner
- *            (lihat SawRecommendationService).
+ *   Tahap 1  SAW: skor & peringkat dihitung terhadap SELURUH proyek approved
+ *            (lihat SawRecommendationService). Skor bersifat global sehingga
+ *            konsisten antara katalog, dashboard, API, dan halaman detail.
+ *   Tahap 2  Penyajian: hasil diurutkan lalu disaring berdasarkan Kelompok
+ *            (kategori) dan/atau kata kunci pencarian, diambil N teratas.
+ *            Kelompok & pencarian HANYA memfilter tampilan — TIDAK mengubah
+ *            skor/ranking (setiap proyek punya kelompok, jadi kategori bukan
+ *            kriteria penilaian).
  *
- * Semua proyek disetujui dianggap dapat dibeli (tidak ada pembatasan stok),
+ * Semua proyek disetujui dianggap dapat dibeli (tanpa pembatasan stok),
  * sehingga estimasi total biaya = total emisi (ton) x harga per ton (IDR).
  */
 class ProjectRecommendationService
@@ -35,28 +38,32 @@ class ProjectRecommendationService
         ?string $search = null,
         array $categories = [],
     ): Collection {
-        $search = $search !== null ? trim($search) : null;
+        $search = trim((string) ($search ?? ''));
         $categories = $this->cleanCategories($categories);
         $emissionTons = $emission && $emission->total_kg > 0 ? round((float) $emission->total_kg / 1000, 4) : 0.0;
 
-        // Tahap 1: constraint-based filtering (kelompok kategori).
-        $query = Project::query()->approved();
-        if ($search !== null && $search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%")
-                    ->orWhere('company_name', 'like', "%{$search}%");
-            });
-        }
-        if (count($categories) === 1) {
-            $query->where('category', $categories[0]);
-        }
+        // TAHAP 1 — SAW: skor & peringkat dihitung terhadap SELURUH proyek
+        // approved (global), sehingga hasil konsisten di semua konteks.
+        $scored = $this->saw->scoreProjects(
+            Project::query()->approved()->get(),
+            $this->weightsForUser($user),
+            now()->year,
+        );
 
-        $weights = $this->weightsForUser($user);
-        $year = now()->year;
+        // TAHAP 2 — Penyajian: kelompok & kata kunci hanya memfilter hasil
+        // (tanpa mengubah skor), lalu ambil N teratas.
+        return $scored
+            ->filter(function (Project $project) use ($search, $categories): bool {
+                if ($search !== '' && ! $this->matchesSearch($project, $search)) {
+                    return false;
+                }
 
-        return $this->saw
-            ->scoreProjects($query->get(), $weights, $year)
+                if (count($categories) === 1 && $project->category !== $categories[0]) {
+                    return false;
+                }
+
+                return true;
+            })
             ->take($limit)
             ->values()
             ->map(function (Project $project) use ($emissionTons): Project {
@@ -96,5 +103,21 @@ class ProjectRecommendationService
             array_map(static fn ($value): string => trim((string) $value), $categories),
             static fn (string $value): bool => $value !== '',
         ));
+    }
+
+    /**
+     * Pencarian bebas pada nama, lokasi, dan perusahaan (tidak case-sensitive).
+     */
+    private function matchesSearch(Project $project, string $search): bool
+    {
+        $needle = mb_strtolower($search);
+
+        foreach ([$project->name, $project->location, $project->company_name] as $field) {
+            if ($field !== null && str_contains(mb_strtolower((string) $field), $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
