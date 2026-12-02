@@ -5,6 +5,7 @@ use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
@@ -20,15 +21,18 @@ function createBuyerForPurchaseGuard(): User
     ]);
 }
 
-function createProjectForPurchaseGuard(): Project
+function createProjectForPurchaseGuard(array $attributes = []): Project
 {
-    return Project::create([
+    return Project::create(array_merge([
         'name' => 'Proyek Uji Karbon',
         'company_name' => 'PT Uji Hijau',
-        'category' => 'Reforestasi',
+        'category' => 'IDTBS-RE',
+        'location' => 'Jawa Barat',
         'price_per_ton' => 150000,
-        'stock_available' => 10,
-    ]);
+        'vintage_year' => 2021,
+        'verification_status' => 'approved',
+        'project_code' => 'GRD-'.strtoupper(Str::random(8)),
+    ], $attributes));
 }
 
 test('buyer tanpa kalkulasi emisi diarahkan ke kalkulator saat menambah keranjang', function () {
@@ -170,10 +174,9 @@ test('kalkulator menyimpan rincian transportasi dalam JSON dan emisi kategori da
         ->and((float) $calculation->scope_details['scope3'][0]['value_kg'])->toBe(20.0);
 });
 
-test('buyer tidak dapat membuat order untuk proyek tanpa stok', function () {
+test('buyer tidak dapat membuat order untuk proyek yang belum disetujui', function () {
     $buyer = createBuyerForPurchaseGuard();
-    $project = createProjectForPurchaseGuard();
-    $project->update(['stock_available' => 0]);
+    $project = createProjectForPurchaseGuard(['verification_status' => 'pending']);
 
     EmissionCalculation::create([
         'user_id' => $buyer->id,

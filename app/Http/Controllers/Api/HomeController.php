@@ -17,7 +17,7 @@ class HomeController extends Controller
             'stats' => [
                 'project_count' => (clone $approvedProjects)->count(),
                 'carbon_available_ton' => (int) (clone $approvedProjects)
-                    ->sum('stock_available'),
+                    ->sum('co2_per_year'),
                 'partner_count' => (clone $approvedProjects)
                     ->whereNotNull('company_name')
                     ->where('company_name', '<>', '')

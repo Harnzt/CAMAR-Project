@@ -116,7 +116,6 @@ class ChatbotInformationService
             .'Kategori: '.($project->category ?: 'belum dicantumkan')."\n"
             .'Lokasi: '.($project->location ?: 'belum dicantumkan')."\n"
             .'Harga: Rp '.$this->formatDecimal((float) $project->price_per_ton, 0)." per ton\n"
-            .'Stok tersedia: '.$this->formatDecimal((float) $project->stock_available, 0)." ton\n"
             .'Standar tercatat: '.($project->standard ?: 'belum dicantumkan');
 
         if ($project->verified_year) {
@@ -216,7 +215,7 @@ class ChatbotInformationService
         $emission = $this->latestEmission($user);
         if (! $emission) {
             return [
-                'text' => 'Belum ada hasil emisi untuk menjelaskan kecocokan proyek. Hitung emisi terlebih dahulu. Rekomendasi CAMAR memakai metode Simple Additive Weighting (SAW): setiap proyek dinormalisasi pada lima kriteria — kualitas, standar, harga, lokasi, dan supply — lalu dikalikan bobot preferensimu yang tersimpan.',
+                'text' => 'Belum ada hasil emisi untuk menjelaskan kecocokan proyek. Hitung emisi terlebih dahulu. Rekomendasi CAMAR memakai metode Simple Additive Weighting (SAW): setiap proyek dinormalisasi pada dua kriteria — harga dan tahun vintage — lalu dikalikan bobot preferensimu yang tersimpan.',
                 'custom' => ['type' => 'recommendation_explanation_empty'],
             ];
         }
@@ -230,7 +229,7 @@ class ChatbotInformationService
 
         if (! $project) {
             return [
-                'text' => 'Belum ada proyek yang layak (aktif di registry, supply tersedia, dan atribut lengkap) untuk dijelaskan.',
+                'text' => 'Belum ada proyek yang disetujui untuk dijelaskan.',
                 'custom' => ['type' => 'recommendation_explanation_empty'],
             ];
         }
@@ -238,7 +237,7 @@ class ChatbotInformationService
         $score = $project->getAttribute('saw_score');
 
         if ($score === null) {
-            $text = $project->name.' saat ini tidak termasuk himpunan proyek layak yang dapat direkomendasikan. Syarat kelayakan: status registry aktif, eligible supply 2021+ tersedia (lebih dari 0), dan atribut wajib (nama, kategori, negara/lokasi) terisi. Preferensi kriteria yang belum kamu set tidak menyebabkan proyek dikeluarkan.';
+            $text = $project->name.' saat ini tidak termasuk himpunan proyek yang dapat direkomendasikan karena belum disetujui. Preferensi kriteria yang belum kamu set tidak menyebabkan proyek dikeluarkan.';
 
             return [
                 'text' => $text,
@@ -317,9 +316,8 @@ class ChatbotInformationService
             .'PPN 11%: Rp '.$this->formatDecimal($disclosure['tax'], 0)."\n"
             .'Biaya platform lain pada kode checkout: Rp 0'."\n"
             .'Estimasi total: Rp '.$this->formatDecimal($disclosure['estimated_total'], 0)."\n"
-            .'Stok saat ini: '.$this->formatDecimal($disclosure['stock_available'], 0)." ton.\n"
-            .'Risiko utama: harga dan stok dapat berubah; saldo emisi baru berkurang setelah transaksi berhasil; metadata standar perlu diperiksa bersama bukti registrinya.'."\n"
-            .'Ketentuan utama: login sebagai buyer, sudah memiliki hasil emisi, membeli minimal 1 ton utuh, dan stok harus cukup. Pembayaran menggunakan Midtrans.'."\n"
+            .'Risiko utama: harga dapat berubah; saldo emisi baru berkurang setelah transaksi berhasil.'."\n"
+            .'Ketentuan utama: login sebagai buyer, sudah memiliki hasil emisi, dan membeli minimal 1 ton utuh. Pembayaran menggunakan Midtrans.'."\n"
             .'Kebijakan pembatalan atau pengembalian dana belum tersedia pada data yang dapat dibaca Cami. Nilai final tetap mengikuti halaman checkout.';
 
         return [
@@ -437,28 +435,18 @@ class ChatbotInformationService
         $project = $this->resolveProject($query);
         if (! $project) {
             $project = $this->recommendationService
-                ->recommend($user, $emission, 1, null, null, true)
+                ->recommend($user, $emission, 1)
                 ->first();
         }
 
         if (! $project) {
             return [
-                'text' => 'Belum ada proyek disetujui dengan stok tersedia untuk disimulasikan.',
+                'text' => 'Belum ada proyek yang disetujui untuk disimulasikan.',
                 'custom' => ['type' => 'offset_simulation_empty'],
             ];
         }
 
         $plannedTon = (int) $plannedTon;
-        if ($plannedTon > (int) $project->stock_available) {
-            return [
-                'text' => "Stok {$project->name} hanya {$project->stock_available} ton, sehingga simulasi {$plannedTon} ton belum dapat dilakukan. Kurangi jumlahnya atau pilih proyek lain.",
-                'custom' => [
-                    'type' => 'offset_simulation_stock_error',
-                    'recommendations' => [$this->projectCard($project)],
-                    'heading' => 'Stok proyek belum mencukupi',
-                ],
-            ];
-        }
 
         $position = $this->carbonPosition($user, $emission);
         $plannedKg = $plannedTon * 1000;
@@ -517,7 +505,6 @@ class ChatbotInformationService
         if ($projects->count() < 2) {
             $examples = Project::query()
                 ->approved()
-                ->where('stock_available', '>', 0)
                 ->orderBy('name')
                 ->limit(4)
                 ->get();
@@ -539,15 +526,15 @@ class ChatbotInformationService
         /** @var Project $second */
         $second = $projects->get(1);
         $cheaper = (float) $first->price_per_ton <= (float) $second->price_per_ton ? $first : $second;
-        $largerStock = (int) $first->stock_available >= (int) $second->stock_available ? $first : $second;
+        $newer = (int) $first->vintage_year >= (int) $second->vintage_year ? $first : $second;
 
         $text = "Perbandingan {$first->name} dan {$second->name}:\n"
             ."{$first->name}: Rp ".$this->formatDecimal((float) $first->price_per_ton, 0)
-            ."/ton, stok {$first->stock_available} ton, lokasi ".($first->location ?: '-').'.'."\n"
+            .'/ton, vintage '.($first->vintage_year ?: '-').', lokasi '.($first->location ?: '-').'.'."\n"
             ."{$second->name}: Rp ".$this->formatDecimal((float) $second->price_per_ton, 0)
-            ."/ton, stok {$second->stock_available} ton, lokasi ".($second->location ?: '-').'.'."\n"
+            .'/ton, vintage '.($second->vintage_year ?: '-').', lokasi '.($second->location ?: '-').'.'."\n"
             .$cheaper->name.' memiliki harga per ton lebih rendah atau sama, sedangkan '
-            .$largerStock->name.' memiliki stok lebih besar atau sama. Pilih juga berdasarkan lokasi, metodologi, dampak, dan bukti registrinya.';
+            .$newer->name.' memiliki tahun vintage yang lebih baru atau sama. Pilih juga berdasarkan lokasi, metodologi, dampak, dan bukti registrinya.';
 
         return [
             'text' => $text,
@@ -833,7 +820,6 @@ class ChatbotInformationService
             'category' => $project->category,
             'location' => $project->location,
             'price_per_ton' => (float) $project->price_per_ton,
-            'stock_available' => (int) $project->stock_available,
             'standard' => $project->standard,
             'verified_year' => $project->verified_year,
             'duration_months' => $project->duration_months,
@@ -864,12 +850,7 @@ class ChatbotInformationService
 
         $card['project_code'] = $project->project_code;
         $card['vintage_year'] = $project->vintage_year;
-        $card['eligible_supply'] = $project->eligible_supply !== null
-            ? (float) $project->eligible_supply
-            : null;
-        $card['price_per_ton_usd'] = $project->price_per_ton_usd !== null
-            ? (float) $project->price_per_ton_usd
-            : null;
+        $card['age_years'] = $project->age;
 
         return $card;
     }
@@ -887,7 +868,6 @@ class ChatbotInformationService
     {
         $projects = Project::query()
             ->approved()
-            ->where('stock_available', '>', 0)
             ->orderBy('name')
             ->limit(3)
             ->get();

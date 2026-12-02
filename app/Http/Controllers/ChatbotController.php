@@ -354,7 +354,6 @@ class ChatbotController extends Controller
 
             $projects = Project::query()
                 ->approved()
-                ->where('stock_available', '>', 0)
                 ->limit(3)
                 ->get();
 
@@ -368,7 +367,6 @@ class ChatbotController extends Controller
                     'category' => $project->category,
                     'location' => $project->location,
                     'price_per_ton' => $pricePerTon,
-                    'stock_available' => (int) $project->stock_available,
                     'required_ton' => $requiredTon,
                     'total_offset_cost' => $requiredTon * $pricePerTon,
                     'url' => route('projects.show', $project->id),
@@ -389,7 +387,6 @@ class ChatbotController extends Controller
         // Jika guest dan BELUM PERNAH menghitung emisi sama sekali, tampilkan katalog umum
         $projects = Project::query()
             ->approved()
-            ->where('stock_available', '>', 0)
             ->limit(3)
             ->get();
 
@@ -400,7 +397,7 @@ class ChatbotController extends Controller
             'category' => $project->category,
             'location' => $project->location,
             'price_per_ton' => (float) $project->price_per_ton,
-            'stock_available' => (int) $project->stock_available,
+            'vintage_year' => $project->vintage_year,
             'url' => route('projects.show', $project->id),
         ])->all();
 

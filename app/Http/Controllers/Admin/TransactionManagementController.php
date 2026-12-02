@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateTransactionStatusRequest;
 use App\Models\Order;
 use App\Services\AdminAuditService;
-use App\Services\OrderStockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -32,7 +31,6 @@ class TransactionManagementController extends Controller
 
     public function __construct(
         private readonly AdminAuditService $audit,
-        private readonly OrderStockService $stock,
     ) {}
 
     public function index(Request $request)
@@ -105,19 +103,6 @@ class TransactionManagementController extends Controller
                 throw ValidationException::withMessages([
                     'status' => 'Status transaksi sudah berubah. Muat ulang halaman.',
                 ]);
-            }
-
-            if ($lockedOrder->status === 'pending' && $newStatus === 'paid') {
-                if (! $this->stock->decrement($lockedOrder)) {
-                    throw ValidationException::withMessages([
-                        'status' => 'Stok proyek tidak mencukupi untuk menandai transaksi sebagai paid.',
-                    ]);
-                }
-            }
-
-            if (in_array($lockedOrder->status, ['paid', 'verified', 'completed'], true)
-                && in_array($newStatus, self::REVERSAL_STATUSES, true)) {
-                $this->stock->restore($lockedOrder);
             }
 
             $updates = [

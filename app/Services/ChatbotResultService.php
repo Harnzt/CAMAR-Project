@@ -142,16 +142,10 @@ class ChatbotResultService
                 'verified_year' => $project->verified_year,
                 'project_code' => $project->project_code,
                 'vintage_year' => $project->vintage_year,
-                'eligible_supply' => $project->eligible_supply !== null
-                    ? (float) $project->eligible_supply
-                    : null,
+                'age_years' => $project->age,
                 'price_per_ton' => $project->price_per_ton !== null
                     ? (float) $project->price_per_ton
                     : null,
-                'price_per_ton_usd' => $project->price_per_ton_usd !== null
-                    ? (float) $project->price_per_ton_usd
-                    : null,
-                'stock_available' => (int) $project->stock_available,
                 'score' => $project->getAttribute('saw_score') !== null
                     ? round((float) $project->saw_score, 4)
                     : null,

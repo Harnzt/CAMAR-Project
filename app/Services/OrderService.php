@@ -6,6 +6,7 @@ use App\Models\EmissionCalculation;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,16 +16,15 @@ class OrderService
 {
     public const TAX_RATE = 0.11;
 
-    public function __construct(private readonly OrderStockService $stock) {}
-
     /**
      * Buat satu atau beberapa order sekaligus dalam satu transaksi.
+     * Semua proyek disetujui dianggap dapat dibeli (tanpa pembatasan stok).
      *
      * @param  array<int, array{project_id: int|string, quantity: int|string}>  $items
      * @param  array{buyer_phone?: string|null}  $options
      * @return Collection<int, Order>
      *
-     * @throws InvalidArgumentException ketika stok proyek tidak mencukupi.
+     * @throws InvalidArgumentException ketika jumlah pesanan tidak valid.
      */
     public function createOrders(
         User $user,
@@ -33,26 +33,47 @@ class OrderService
         array $options = [],
     ): Collection {
         return DB::transaction(function () use ($user, $calculation, $items, $options): Collection {
+            $items = array_values($items);
+
+            $requestedIds = array_values(array_unique(
+                array_map(static fn (array $item): int => (int) $item['project_id'], $items)
+            ));
+
+            $projects = Project::query()
+                ->approved()
+                ->lockForUpdate()
+                ->whereIn('id', $requestedIds)
+                ->get()
+                ->keyBy('id');
+
+            // Tidak ada satu pun proyek yang disetujui -> proyek "tidak ditemukan"
+            // (API memetakan ke 404, web menangkapnya menjadi 422).
+            if ($projects->isEmpty()) {
+                throw (new ModelNotFoundException)->setModel(Project::class, $requestedIds);
+            }
+
+            // Sebagian item merujuk proyek yang tidak tersedia/belum disetujui -> tolak seluruhnya.
+            $hasUnavailable = collect($items)->contains(
+                static fn (array $item): bool => ! $projects->has((int) $item['project_id'])
+            );
+            if ($hasUnavailable) {
+                throw new InvalidArgumentException('Proyek tidak tersedia atau belum disetujui.');
+            }
+
             $baseTime = time();
             $orderIds = [];
 
-            foreach (array_values($items) as $index => $item) {
-                $project = Project::query()
-                    ->approved()
-                    ->lockForUpdate()
-                    ->findOrFail($item['project_id']);
-
+            foreach ($items as $index => $item) {
+                $project = $projects[(int) $item['project_id']];
                 $quantity = (int) $item['quantity'];
 
-                if ($quantity < 1 || $quantity > (int) $project->stock_available) {
+                if ($quantity < 1) {
                     throw new InvalidArgumentException(
-                        "Stok proyek \"{$project->name}\" tidak mencukupi."
+                        "Jumlah pesanan minimal 1 ton untuk proyek \"{$project->name}\"."
                     );
                 }
 
-                $project->decrement('stock_available', $quantity);
-
-                $subtotal = $quantity * $project->price_per_ton;
+                $subtotal = $quantity * (float) $project->price_per_ton;
                 $tax = round($subtotal * self::TAX_RATE);
                 $total = $subtotal + $tax;
 

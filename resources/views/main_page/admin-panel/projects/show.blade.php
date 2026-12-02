@@ -15,8 +15,9 @@
             <div><dt>Kategori</dt><dd>{{ $project->category }}</dd></div>
             <div><dt>Standar</dt><dd>{{ $project->standard ?? '-' }}</dd></div>
             <div><dt>Harga</dt><dd>{{ $project->price_formatted }}</dd></div>
-            <div><dt>Stok</dt><dd>{{ number_format($project->stock_available) }} ton</dd></div>
-            <div><dt>Durasi</dt><dd>{{ $project->duration_months }} bulan</dd></div>
+            <div><dt>Kode Proyek</dt><dd>{{ $project->project_code ?? '-' }}</dd></div>
+            <div><dt>Vintage</dt><dd>{{ $project->vintage_year ?? '-' }}</dd></div>
+            <div><dt>Durasi</dt><dd>{{ $project->duration_months ? $project->duration_months.' bulan' : '-' }}</dd></div>
         </dl>
         <h3>Deskripsi</h3><p>{{ $project->description ?? '-' }}</p>
         <h3>Metodologi</h3><p>{{ $project->methodology ?? '-' }}</p>

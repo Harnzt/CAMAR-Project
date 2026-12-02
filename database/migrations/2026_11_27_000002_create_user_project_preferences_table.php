@@ -11,7 +11,8 @@ return new class extends Migration
         Schema::create('user_project_preferences', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
-            // Importance 1-5 per kriteria SAW, mis. {"quality":4,"standard":3,"price":2,"location":2,"supply":3}
+            // Preferensi biner (0/1) untuk 2 kriteria SAW:
+            // {"price":0|1,"vintage":0|1}. Lihat SawRecommendationService.
             $table->json('importance');
             $table->timestamps();
         });

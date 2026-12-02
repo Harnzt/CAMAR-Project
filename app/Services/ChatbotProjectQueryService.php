@@ -29,7 +29,6 @@ class ChatbotProjectQueryService
 
         $available = Project::query()
             ->approved()
-            ->where('stock_available', '>', 0)
             ->where('price_per_ton', '>=', 0);
 
         if ($mode === 'count') {
@@ -51,7 +50,6 @@ class ChatbotProjectQueryService
             'most_purchased', 'most_orders' => $this->popularProjects($mode),
             'cheapest' => $available->orderBy('price_per_ton')->orderBy('id')->limit(3)->get(),
             'most_expensive' => $available->orderByDesc('price_per_ton')->orderBy('id')->limit(3)->get(),
-            'most_stock' => $available->orderByDesc('stock_available')->orderBy('id')->limit(3)->get(),
             default => $available->latest('id')->limit(3)->get(),
         };
 
@@ -72,7 +70,6 @@ class ChatbotProjectQueryService
         $heading = match ($mode) {
             'cheapest' => 'Proyek dengan harga termurah',
             'most_expensive' => 'Proyek dengan harga tertinggi',
-            'most_stock' => 'Proyek dengan stok terbanyak',
             'most_purchased' => 'Proyek paling banyak dibeli (ton)',
             'most_orders' => 'Proyek paling sering dibeli (pesanan)',
             default => 'Proyek yang tersedia',
@@ -82,8 +79,6 @@ class ChatbotProjectQueryService
                 .' dengan harga Rp '.$this->formatNumber($first->price_per_ton).' per ton.',
             'most_expensive' => 'Proyek dengan harga tertinggi saat ini adalah '.$first->name
                 .' dengan harga Rp '.$this->formatNumber($first->price_per_ton).' per ton.',
-            'most_stock' => 'Proyek dengan stok kredit terbanyak saat ini adalah '.$first->name
-                .' dengan stok '.$this->formatNumber($first->stock_available).' ton.',
             'most_purchased' => 'Proyek paling banyak dibeli berdasarkan total kredit terjual adalah '
                 .$first->name.': '.$this->formatNumber($first->purchased_ton).' ton dari '
                 .$this->formatNumber($first->purchase_count).' pesanan berhasil.',
@@ -92,10 +87,6 @@ class ChatbotProjectQueryService
                 .$this->formatNumber($first->purchased_ton).' ton).',
             default => 'Berikut beberapa proyek offset yang disetujui CAMAR dan tersedia saat ini:',
         };
-
-        if (in_array($mode, ['most_purchased', 'most_orders'], true) && $first->stock_available <= 0) {
-            $text .= ' Stok proyek ini sudah habis.';
-        }
 
         return [
             'text' => $text,
@@ -111,7 +102,7 @@ class ChatbotProjectQueryService
                         'category' => $project->category,
                         'location' => $project->location,
                         'price_per_ton' => (float) $project->price_per_ton,
-                        'stock_available' => (int) $project->stock_available,
+                        'vintage_year' => $project->vintage_year,
                         'standard' => $project->standard,
                         'verified_year' => $project->verified_year,
                         'reasons' => [$this->catalogReason($mode, $project)],
@@ -184,7 +175,6 @@ class ChatbotProjectQueryService
 
         $projects = Project::query()
             ->approved()
-            ->where('stock_available', '>=', $requiredTon)
             ->where('price_per_ton', '>=', 0)
             ->orderBy('price_per_ton')
             ->orderBy('id')
@@ -195,7 +185,7 @@ class ChatbotProjectQueryService
             return [
                 'text' => 'Sisa emisi di dashboardmu '.$this->formatDecimal($remainingKg)
                     .' kg CO2e membutuhkan '.$this->formatNumber($requiredTon)
-                    .' ton kredit. Saat ini belum ada satu proyek disetujui dengan stok cukup untuk menutup semuanya.',
+                    .' ton kredit. Saat ini belum ada proyek yang disetujui untuk menutup semuanya.',
                 'custom' => $custom,
             ];
         }
@@ -213,7 +203,7 @@ class ChatbotProjectQueryService
             'category' => $project->category,
             'location' => $project->location,
             'price_per_ton' => (float) $project->price_per_ton,
-            'stock_available' => (int) $project->stock_available,
+            'vintage_year' => $project->vintage_year,
             'standard' => $project->standard,
             'verified_year' => $project->verified_year,
             'required_ton' => $requiredTon,
@@ -234,7 +224,7 @@ class ChatbotProjectQueryService
                 .' kg CO2e dari perhitungan terakhir, dengan '.$this->formatNumber($offsetTon)
                 .' ton sudah ter-offset. Sisa '.$this->formatDecimal($remainingKg)
                 .' kg membutuhkan '.$this->formatNumber($requiredTon)
-                .' ton kredit utuh. Proyek termurah dengan stok cukup adalah '
+                .' ton kredit utuh. Proyek termurah adalah '
                 .$cheapest->name.' (Rp '.$this->formatNumber($cheapest->price_per_ton)
                 .' per ton); subtotal Rp '.$this->formatNumber($disclosure['subtotal'])
                 .', PPN 11% Rp '.$this->formatNumber($disclosure['tax'])
@@ -297,13 +287,6 @@ class ChatbotProjectQueryService
             return 'most_expensive';
         }
 
-        if (Str::contains($message, [
-            'stok terbanyak', 'stok paling banyak', 'stoknya paling banyak',
-            'stok terbesar', 'kredit terbanyak',
-        ])) {
-            return 'most_stock';
-        }
-
         $message = preg_replace('/\bdi\s+beli\b/u', 'dibeli', $message);
         if (Str::contains($message, [
             'paling sering dibeli', 'pesanan terbanyak', 'transaksi terbanyak',
@@ -346,7 +329,7 @@ class ChatbotProjectQueryService
             'most_stock' => 'Ditampilkan karena stok kreditnya termasuk yang terbanyak.',
             'most_purchased' => 'Ditampilkan berdasarkan total ton dari transaksi yang sudah berhasil.',
             'most_orders' => 'Ditampilkan berdasarkan jumlah pesanan yang sudah berhasil.',
-            default => 'Proyek disetujui CAMAR dan memiliki stok kredit yang tersedia.',
+            default => 'Proyek disetujui CAMAR dan tersedia untuk pembelian.',
         };
     }
 

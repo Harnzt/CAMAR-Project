@@ -5,99 +5,96 @@ namespace App\Services;
 use App\Models\EmissionCalculation;
 use App\Models\Project;
 use App\Models\User;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Facade rekomendasi proyek berbasis personalized SAW.
+ * Rekomendasi hibrida: Constraint-Based Filtering + SAW bentuk biner.
  *
- * Urutan kerja:
- * 1. Rule-Based Filtering (ProjectEligibilityService) -> proyek eligible.
- * 2. Personalized SAW (SawRecommendationService) dengan bobot preferensi
- *    user (user_project_preferences) -> ranking individual.
- * 3. Filter kategori (opsional) + batas hasil (default 5).
+ *   Tahap 1  Constraint-Based Filtering -> mempersempit berdasarkan
+ *            KATEGORI/Kelompok proyek:
+ *              - tepat 1 kelompok dipilih  -> filter kategori = kelompok tsb
+ *              - 0 atau >1 kelompok dipilih -> seluruh proyek lolos
+ *   Tahap 2-4  SAW 2 kriteria (harga + tahun vintage), bobot biner
+ *            (lihat SawRecommendationService).
  *
- * Parameter $emission dipertahankan untuk kompatibilitas pemanggil lama
- * (controller & chatbot); konteks kalkulasi emisi tidak mengubah bobot
- * SAW — bobot sepenuhnya berasal dari preferensi user.
+ * Semua proyek disetujui dianggap dapat dibeli (tidak ada pembatasan stok),
+ * sehingga estimasi total biaya = total emisi (ton) x harga per ton (IDR).
  */
 class ProjectRecommendationService
 {
-    public function __construct(
-        private readonly ProjectEligibilityService $eligibility,
-        private readonly SawRecommendationService $saw,
-    ) {}
+    public function __construct(private readonly SawRecommendationService $saw) {}
 
     /**
-     * @return Collection<int, Project> Proyek ter-ranking (atribut saw_* terpasang)
+     * @param  array<int, string>  $categories  daftar kelompok yang dipilih user
+     * @return Collection<int, Project> proyek terpilih urut skor desc
      */
     public function recommend(
-        User $user,
+        ?User $user,
         ?EmissionCalculation $emission = null,
-        int $limit = 5,
-        ?Collection $projects = null,
-        ?string $category = null,
-        bool $purchasable = false
+        int $limit = SawRecommendationService::DEFAULT_LIMIT,
+        ?string $search = null,
+        array $categories = [],
     ): Collection {
-        $eligible = $this->eligibleProjects($projects, $purchasable);
+        $search = $search !== null ? trim($search) : null;
+        $categories = $this->cleanCategories($categories);
+        $emissionTons = $emission && $emission->total_kg > 0 ? round((float) $emission->total_kg / 1000, 4) : 0.0;
 
-        return $this->saw->recommend($user, $eligible, $category, $limit)['rankings'];
-    }
-
-    /**
-     * Skoring satu proyek dalam konteks seluruh set eligible (dipakai
-     * chatbot untuk menjelaskan mengapa suatu proyek direkomendasikan).
-     */
-    public function scoreProject(
-        Project $project,
-        User $user,
-        ?EmissionCalculation $emission = null,
-        ?Collection $candidates = null
-    ): Project {
-        $eligible = $this->eligibleProjects($candidates);
-
-        if (! $eligible->contains(fn (Project $candidate) => $candidate->id === $project->id)) {
-            return $project;
+        // Tahap 1: constraint-based filtering (kelompok kategori).
+        $query = Project::query()->approved();
+        if ($search !== null && $search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('location', 'like', "%{$search}%")
+                    ->orWhere('company_name', 'like', "%{$search}%");
+            });
+        }
+        if (count($categories) === 1) {
+            $query->where('category', $categories[0]);
         }
 
-        $rankings = $this->saw->recommend($user, $eligible, null, $eligible->count())['rankings'];
+        $weights = $this->weightsForUser($user);
+        $year = now()->year;
 
-        return $rankings->firstWhere('id', $project->id) ?? $project;
+        return $this->saw
+            ->scoreProjects($query->get(), $weights, $year)
+            ->take($limit)
+            ->values()
+            ->map(function (Project $project) use ($emissionTons): Project {
+                $price = $project->price_per_ton !== null ? (float) $project->price_per_ton : null;
+                $project->setAttribute('estimated_total_cost', $this->saw->estimateTotalCost($emissionTons, $price));
+
+                return $project;
+            });
     }
 
     /**
-     * @return array{eligible: Collection<int, Project>, report: array<string, mixed>}
+     * Skor proyek (untuk halaman detail / penjelasan chatbot). Menetapkan
+     * saw_score, saw_rank, saw_reasons, saw_weights, estimated_total_cost.
      */
-    public function prepare(?Collection $projects = null): array
+    public function scoreProject(Project $project, ?User $user, ?EmissionCalculation $emission = null): Project
     {
-        return $this->eligibility->prepare($projects);
+        return $this->saw->scoreProject($project, $user, $emission);
     }
 
     /**
-     * Bobot SAW per kriteria untuk user (w_j = p_j / SUM p_j).
+     * Bobot biner dari preferensi user.
      *
-     * @return array<string, float>
+     * @return array{price: float, vintage: float}
      */
-    public function weightsForUser(User $user): array
+    public function weightsForUser(?User $user): array
     {
         return $this->saw->weightsForUser($user);
     }
 
     /**
-     * @param  Collection<int, Project>|null  $projects
+     * @param  array<int, string>  $categories
+     * @return array<int, string>
      */
-    private function eligibleProjects(?Collection $projects = null, bool $purchasable = false): Collection
+    private function cleanCategories(array $categories): array
     {
-        $eligible = $this->eligibility->prepare($projects)['eligible'];
-
-        if (! $purchasable) {
-            return $eligible;
-        }
-
-        // Alur pembelian hanya boleh memakai proyek dengan harga & stok
-        // yang bisa dipesan langsung di CAMAR.
-        return $eligible->filter(
-            fn (Project $project) => $project->stock_available > 0
-                && $project->price_per_ton !== null
-        )->values();
+        return array_values(array_filter(
+            array_map(static fn ($value): string => trim((string) $value), $categories),
+            static fn (string $value): bool => $value !== '',
+        ));
     }
 }

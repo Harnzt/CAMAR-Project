@@ -7,7 +7,6 @@ use App\Http\Requests\Order\StoreOrderRequest;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderService;
-use App\Services\OrderStockService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +18,6 @@ class OrderController extends Controller
     private const SUCCESSFUL_STATUSES = ['paid', 'verified', 'completed'];
 
     public function __construct(
-        private readonly OrderStockService $stock,
         private readonly OrderService $orders,
     ) {}
 
@@ -315,12 +313,6 @@ class OrderController extends Controller
                     return;
                 }
 
-                if (! $this->stock->decrement($lockedOrder)) {
-                    \Log::warning("Stok tidak cukup untuk menandai order {$lockedOrder->order_number} sebagai paid.");
-
-                    return;
-                }
-
                 $lockedOrder->update([
                     'status' => 'paid',
                     'status_updated_at' => now(),
@@ -345,8 +337,6 @@ class OrderController extends Controller
 
             if ($targetStatus === 'refunded'
                 && in_array($lockedOrder->status, self::SUCCESSFUL_STATUSES, true)) {
-                $this->stock->restore($lockedOrder);
-
                 $lockedOrder->update([
                     'status' => 'refunded',
                     'status_updated_at' => now(),
@@ -384,10 +374,6 @@ class OrderController extends Controller
                 }
 
                 if ($order->status !== 'pending') {
-                    continue;
-                }
-
-                if (! $this->stock->decrement($order)) {
                     continue;
                 }
 

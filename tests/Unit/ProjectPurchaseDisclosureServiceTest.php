@@ -2,13 +2,13 @@
 
 use App\Models\Project;
 use App\Services\ProjectPurchaseDisclosureService;
+use Tests\TestCase;
 
-uses(Tests\TestCase::class);
+uses(TestCase::class);
 
 test('it mirrors the checkout subtotal tax and total calculation', function () {
     $project = new Project([
         'price_per_ton' => 255000,
-        'stock_available' => 69,
     ]);
 
     $disclosure = app(ProjectPurchaseDisclosureService::class)

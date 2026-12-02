@@ -77,9 +77,9 @@ const EF_DB = {
 
     // ── KENDARAAN PRIBADI (distance-based, kgCO₂e/km) ────────────────────────
     vehicle: {
-        car_petrol: { ef: 0.210, unit: 'kgCO₂e/km', ref: 'IPCC 2006' },
-        car_diesel: { ef: 0.270, unit: 'kgCO₂e/km', ref: 'IPCC 2006' },
-        motorcycle: { ef: 0.113, unit: 'kgCO₂e/km', ref: 'IPCC 2006' },
+        car_petrol: { ef: 0.210, unit: 'kgCO₂e/km', ref: '' },
+        car_diesel: { ef: 0.270, unit: 'kgCO₂e/km', ref: '' },
+        motorcycle: { ef: 0.113, unit: 'kgCO₂e/km', ref: '' },
     },
 };
 

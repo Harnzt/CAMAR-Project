@@ -69,12 +69,6 @@
                                    style="width:18px; height:18px; accent-color:#1a6b3c; cursor:pointer;">
                         </div>
 
-                        {{-- Gambar --}}
-                        <img src="{{ asset('images/' . $item['image']) }}"
-                             alt="{{ $item['name'] }}"
-                             style="width:120px; height:110px; object-fit:cover; flex-shrink:0;"
-                             onerror="this.src='https://placehold.co/120x110/1a6b3c/white?text='">
-
                         {{-- Info & kontrol --}}
                         <div style="padding:14px 16px; flex:1; display:flex; flex-direction:column; justify-content:space-between;">
                             <div>
@@ -96,7 +90,7 @@
                                     ">−</button>
                                     <input id="qty-{{ $id }}"
                                            type="number" value="{{ $item['quantity'] }}"
-                                           min="1" max="{{ max(1, (int) ($item['stock'] ?? 9999)) }}"
+                                           min="1"
                                            onchange="CART.updateQty('{{ $id }}', this.value)"
                                            style="width:48px; text-align:center; border:1px solid #e2e8f0; border-radius:8px; padding:4px; font-size:.88rem;">
                                     <button onclick="CART.changeQty('{{ $id }}', 1)" style="

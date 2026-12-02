@@ -181,7 +181,6 @@ test('auditor can see project documents on project review page', function () {
         'category' => 'solar',
         'location' => 'Bandung',
         'price_per_ton' => 150000,
-        'stock_available' => 80,
         'description' => 'Proyek panel surya.',
         'verification_status' => 'pending',
         'submitted_at' => now(),

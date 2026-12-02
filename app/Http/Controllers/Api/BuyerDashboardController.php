@@ -35,13 +35,8 @@ class BuyerDashboardController extends Controller
                     : null,
                 'recommendation_rank' => $project->getAttribute('saw_rank'),
                 'recommendation_reasons' => $project->saw_reasons ?? null,
-                'price_per_ton_usd' => $project->price_per_ton_usd !== null
-                    ? (float) $project->price_per_ton_usd
-                    : null,
-                'eligible_supply' => $project->eligible_supply !== null
-                    ? (float) $project->eligible_supply
-                    : null,
                 'vintage_year' => $project->vintage_year,
+                'age_years' => $project->age,
                 'standard' => $project->standard,
             ])
             ->values();

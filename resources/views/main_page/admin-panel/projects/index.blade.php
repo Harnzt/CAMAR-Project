@@ -22,14 +22,14 @@
     </form>
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Proyek</th><th>Pengembang / Perusahaan</th><th>Kategori</th><th>Stok</th><th>Status</th><th>Aksi</th></tr></thead>
+            <thead><tr><th>Proyek</th><th>Pengembang / Perusahaan</th><th>Kategori</th><th>Harga / Ton</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
             @forelse($projects as $project)
                 <tr>
                     <td><strong>{{ $project->name }}</strong><small>{{ $project->location ?? '-' }}</small></td>
                     <td>{{ $project->company_name }}</td>
                     <td>{{ $project->category }}</td>
-                    <td>{{ number_format($project->stock_available) }} ton</td>
+                    <td>{{ $project->price_per_ton ? 'Rp '.number_format((float)$project->price_per_ton).'/ton' : '-' }}</td>
                     <td><span class="status {{ $project->verification_status }}">{{ str_replace('_', ' ', $project->verification_status) }}</span></td>
                     <td style="display:flex;gap:6px;">
                         <a class="btn btn-light btn-sm" href="{{ route('admin.projects.show', $project) }}">Detail</a>

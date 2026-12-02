@@ -2,28 +2,34 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\Rule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProjectPreferenceRequest extends FormRequest
 {
+    /**
+     * Hanya buyer yang boleh mengubah preferensi.
+     */
     public function authorize(): bool
     {
         return $this->user()?->isBuyer() ?? false;
     }
 
     /**
-     * @return array<string, array<int, string>>
+     * Kriteria SAW biner: 0 (nonaktif) atau 1 (aktif). Kolom lama
+     * `importance` (array JSON) tetap dipakai, kini hanya berisi kunci
+     * `price` dan `vintage`.
+     *
+     * @return array<string, array<int, Rule|array|string>>
      */
     public function rules(): array
     {
-        $criterion = ['required', 'integer', 'between:1,5'];
-
         return [
-            'importance.quality' => $criterion,
-            'importance.standard' => $criterion,
-            'importance.price' => $criterion,
-            'importance.location' => $criterion,
-            'importance.supply' => $criterion,
+            // Checkbox tidak terkirim saat nonaktif, jadi setiap kriteria
+            // dikirim berpasangan dengan hidden input bernilai 0.
+            'importance' => ['sometimes', 'array'],
+            'importance.price' => ['required', 'integer', 'in:0,1'],
+            'importance.vintage' => ['required', 'integer', 'in:0,1'],
         ];
     }
 
@@ -33,13 +39,8 @@ class UpdateProjectPreferenceRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'importance.quality.required' => 'Skor prioritas untuk kriteria kualitas wajib diisi.',
-            'importance.standard.required' => 'Skor prioritas untuk kriteria standar wajib diisi.',
-            'importance.price.required' => 'Skor prioritas untuk kriteria harga wajib diisi.',
-            'importance.location.required' => 'Skor prioritas untuk kriteria lokasi wajib diisi.',
-            'importance.supply.required' => 'Skor prioritas untuk kriteria supply wajib diisi.',
-            'importance.*.integer' => 'Prioritas harus berupa angka bulat 1 sampai 5.',
-            'importance.*.between' => 'Prioritas harus berada pada skala 1 (paling rendah) sampai 5 (paling tinggi).',
+            'importance.price.integer' => 'Preferensi harga harus berupa nilai 0 atau 1.',
+            'importance.vintage.integer' => 'Preferensi tahun vintage harus berupa nilai 0 atau 1.',
         ];
     }
 }

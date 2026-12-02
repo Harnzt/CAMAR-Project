@@ -75,7 +75,7 @@
                                 <li>Kredit diterbitkan: {{ number_format($project->credits_issued ?? 0) }} ton CO₂e</li>
                                 <li>Kredit sudah di-retire: {{ number_format($project->credits_retired ?? 0) }} ton CO₂e</li>
                                 <li>Kredit tersisa di registry: {{ number_format($project->credits_remaining ?? 0) }} ton CO₂e</li>
-                                <li>Eligible supply 2021+ (untuk rekomendasi): {{ $project->eligible_supply !== null ? number_format((float) $project->eligible_supply, 0, ',', '.') : '-' }} ton CO₂e</li>
+                                <li>Tahun vintage: {{ $project->vintage_year ?? '-' }} (umur {{ number_format($project->age, 1) }} tahun)</li>
                             </ul>
                         </div>
                         <div class="tab-pane" id="location">
@@ -146,21 +146,14 @@
                     </div>
                     @if($project->project_code)
                         <div class="pc-meta-row">
-                            <span class="key">Supply Registry</span>
-                            <span class="val">{{ number_format((float) $project->eligible_supply, 0, ',', '.') }} ton CO₂e</span>
+                            <span class="key">Kode Proyek</span>
+                            <span class="val">{{ $project->project_code }}</span>
                         </div>
-                        @if($project->vintage_year)
-                            <div class="pc-meta-row">
-                                <span class="key">Vintage</span>
-                                <span class="val">{{ $project->vintage_year }}</span>
-                            </div>
-                        @endif
-                    @else
+                    @endif
+                    @if($project->vintage_year)
                         <div class="pc-meta-row">
-                            <span class="key">Stok Tersedia</span>
-                            <span class="val stock">
-                                {{ $project->stock_available ? number_format($project->stock_available) . ' ton' : 'Habis' }}
-                            </span>
+                            <span class="key">Vintage</span>
+                            <span class="val">{{ $project->vintage_year }} (umur {{ number_format($project->age, 1) }} tahun)</span>
                         </div>
                     @endif
                 </div>
@@ -176,18 +169,6 @@
                             <span class="price-unit">/ton CO₂</span>
                         </div>
                         <div class="price-note">Termasuk sertifikat &amp; biaya registry</div>
-                    @elseif($project->price_per_ton_usd !== null)
-                        <div class="price-label">Harga Terbuka per Ton</div>
-                        <div class="price-main">
-                            <span class="price-currency">$</span>
-                            <span class="price-amount">
-                                {{ number_format((float) $project->price_per_ton_usd, 2, ',', '.') }}
-                            </span>
-                            <span class="price-unit">/ton CO₂e (USD)</span>
-                        </div>
-                        <div class="price-note">
-                            Harga pasar {{ Str::limit((string) $project->price_source, 80, '…') }}
-                        </div>
                     @else
                         <div class="price-label">Harga</div>
                         <div class="price-main"><span class="price-amount">-</span></div>
@@ -199,7 +180,7 @@
 
                 {{-- HANYA AKUN BUYER YANG DAPAT MELIHAT SELECTION JUMLAH & TOMBOL AKSI BELI --}}
                 @if(Auth::check() && Auth::user()->role === 'buyer')
-                    @if($project->stock_available > 0)
+                    @if($project->price_per_ton !== null)
                         <div class="qty-wrapper">
                             <div class="qty-label">Jumlah ton CO₂ yang ingin di-offset</div>
                             <div class="qty-row">
@@ -207,7 +188,6 @@
                                     <button class="qty-btn" id="qtyMinus" aria-label="Kurangi">−</button>
                                     <input type="number" class="qty-input" id="qtyInput"
                                            value="1" min="1"
-                                           max="{{ $project->stock_available }}"
                                            aria-label="Jumlah ton">
                                     <button class="qty-btn" id="qtyPlus" aria-label="Tambah">+</button>
                                 </div>
@@ -242,20 +222,9 @@
                             </button>
                         </div>
                     @else
-                        @if($project->project_code)
-                            <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
-                                <p style="margin:0; font-size:14px; color:#5a6b5c;">
-                                    Proyek ini berasal dari dataset registry dengan supply
-                                    <strong>{{ number_format((float) $project->eligible_supply, 0, ',', '.') }} ton CO₂e</strong>
-                                    dan harga terbuka. Penjualan langsung melalui marketplace CAMAR untuk proyek
-                                    ini belum tersedia — ikuti ketersediaan di halaman ini.
-                                </p>
-                            </div>
-                        @else
-                            <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
-                                <p style="margin:0; font-size:14px; color:#5a6b5c;">Stok kredit proyek ini sedang habis. Silakan pilih proyek lain yang masih tersedia.</p>
-                            </div>
-                        @endif
+                        <div class="info-only-block" style="margin-top: 10px; padding: 15px; background: #f8f9fa; border: 1px dashed #ced4da; border-radius: var(--radius-lg); text-align: center;">
+                            <p style="margin:0; font-size:14px; color:#5a6b5c;">Harga per ton untuk proyek ini belum tersedia.</p>
+                        </div>
                     @endif
                 @else
                     {{-- TAMPILAN INFORMASI UNTUK TAMU --}}
@@ -281,7 +250,6 @@
 <script src="{{ asset('js/show.js') }}"></script>
 <script>
     const PRICE_PER_TON = {{ $project->price_per_ton ?? 0 }};
-    const STOCK = {{ $project->stock_available ?? 9999 }};
 
     document.addEventListener('DOMContentLoaded', () => {
         const qtyInput = document.getElementById('qtyInput');
@@ -315,11 +283,9 @@
         if (qtyPlus && qtyInput) {
             qtyPlus.addEventListener('click', () => {
                 let currentQty = parseInt(qtyInput.value) || 1;
-                if (currentQty < STOCK) {
-                    currentQty++;
-                    qtyInput.value = currentQty;
-                    updatePricing(currentQty);
-                }
+                currentQty++;
+                qtyInput.value = currentQty;
+                updatePricing(currentQty);
             });
         }
 
@@ -327,7 +293,6 @@
             qtyInput.addEventListener('input', function() {
                 let currentQty = parseInt(this.value) || 1;
                 if (currentQty < 1) currentQty = 1;
-                if (currentQty > STOCK) currentQty = STOCK;
                 this.value = currentQty;
                 updatePricing(currentQty);
             });

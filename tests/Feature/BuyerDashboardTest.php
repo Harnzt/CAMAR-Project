@@ -29,7 +29,6 @@ function createBuyerDashboardProject(array $attributes = []): Project
         'location' => 'Kalimantan Tengah',
         'duration_months' => 24,
         'price_per_ton' => 100000,
-        'stock_available' => 100,
         'co2_per_year' => 500,
         'description' => 'Proyek untuk pengujian dashboard buyer.',
         'verification_status' => 'approved',

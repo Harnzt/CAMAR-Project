@@ -33,7 +33,7 @@ class ProjectManagementController extends Controller
 
         $project = Project::create($validated);
         $this->audit->log('project.created', "Admin membuat proyek {$project->name}.", $project, [], $project->only([
-            'name', 'company_name', 'category', 'location', 'price_per_ton', 'stock_available',
+            'name', 'company_name', 'category', 'location', 'price_per_ton',
         ]));
 
         return redirect()->route('admin.projects.index')->with('success', 'Proyek berhasil ditambahkan.');

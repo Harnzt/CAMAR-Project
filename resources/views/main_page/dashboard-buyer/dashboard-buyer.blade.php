@@ -486,22 +486,11 @@
                                             <span>Vintage {{ $project->vintage_year }}</span>
                                         </div>
                                     @endif
-                                    @if($project->eligible_supply !== null)
-                                        <div class="project-stat">
-                                            <i class="fas fa-layer-group"></i>
-                                            <span>{{ number_format((float) $project->eligible_supply, 0, ',', '.') }} ton tersedia</span>
-                                        </div>
-                                    @endif
                                 </div>
                                 <div class="project-footer">
                                     <div class="project-price">
-                                        @if($project->price_per_ton_usd !== null)
-                                            ${{ number_format((float) $project->price_per_ton_usd, 2, ',', '.') }}
-                                            <span>/ton CO₂e</span>
-                                        @else
-                                            {{ $project->price_formatted }}
-                                            <span>/ton CO₂</span>
-                                        @endif
+                                        {{ $project->price_formatted }}
+                                        <span>/ton CO₂e</span>
                                     </div>
                                     <a href="{{ route('projects.show', $project->id) }}" class="btn-project">Detail</a>
                                 </div>

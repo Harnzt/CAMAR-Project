@@ -537,6 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     Number(project.area_ha) > 0 ? `Area: ${Number(project.area_ha).toLocaleString('id-ID')} ha` : null,
                     Number(project.co2_per_year) > 0 ? `Dampak: ${Number(project.co2_per_year).toLocaleString('id-ID')} ton CO2e/tahun` : null,
                     Number(project.families_impacted) > 0 ? `${Number(project.families_impacted).toLocaleString('id-ID')} keluarga terdampak` : null,
+                    project.vintage_year ? `Vintage: ${project.vintage_year}` : null,
                 ].filter(Boolean);
                 if (projectFacts.length > 0) {
                     const facts = document.createElement('small');
@@ -555,21 +556,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         maximumFractionDigits: 0,
                     }).format(price)} / ton`;
                     card.appendChild(priceText);
-                } else {
-                    const priceUsd = Number(project.price_per_ton_usd);
-                    if (Number.isFinite(priceUsd) && priceUsd > 0) {
-                        const priceText = document.createElement('span');
-                        priceText.className = 'cami-project-price';
-                        priceText.textContent = `Harga terbuka: $${priceUsd.toLocaleString('id-ID')} / ton CO₂e (USD)`;
-                        card.appendChild(priceText);
-                    }
                 }
 
-                if (Number.isFinite(project.stock_available)) {
-                    const stockText = document.createElement('span');
-                    stockText.className = 'cami-project-meta';
-                    stockText.textContent = `Stok: ${new Intl.NumberFormat('id-ID').format(project.stock_available)} ton`;
-                    card.appendChild(stockText);
+                if (project.vintage_year) {
+                    const vintageText = document.createElement('span');
+                    vintageText.className = 'cami-project-meta';
+                    vintageText.textContent = `Vintage: ${project.vintage_year}`;
+                    card.appendChild(vintageText);
                 }
 
                 if (Number.isFinite(project.required_ton) && Number.isFinite(project.total_offset_cost)) {

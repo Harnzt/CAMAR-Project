@@ -53,95 +53,13 @@ class DemoDataSeeder extends Seeder
             'verified_by' => $auditor->id,
         ]);
 
-        $reviewedAt = now()->subDays(30);
-
-        $mangrove = $this->seedProject([
-            'owner_id' => $companyBuyer->id,
-            'company_name' => 'PT Nusantara Hijau',
-            'name' => 'Restorasi Mangrove Delta Mahakam',
-            'category' => 'Blue Carbon',
-            'location' => 'Kutai Kartanegara, Kalimantan Timur',
-            'standard' => 'VCS + CCB Gold',
-            'duration_months' => 36,
-            'price_per_ton' => 165000,
-            'stock_available' => 1200,
-            'area_ha' => 8500,
-            'co2_per_year' => 18500,
-            'families_impacted' => 420,
-            'verified_year' => 2024,
-            'description' => 'Restorasi mangrove untuk melindungi pesisir dan menyerap karbon biru.',
-            'methodology' => 'VM0033',
-            'verification_status' => 'approved',
-            'reviewed_by' => $auditor->id,
-            'reviewed_at' => $reviewedAt,
-            'submitted_at' => $reviewedAt->copy()->subDays(7),
-        ]);
-
-        $communityForest = $this->seedProject([
-            'owner_id' => $companyBuyer->id,
-            'company_name' => 'PT Nusantara Hijau',
-            'name' => 'Hutan Rakyat Gunung Kidul',
-            'category' => 'Forestry & Nature-Based',
-            'location' => 'Gunung Kidul, DI Yogyakarta',
-            'standard' => 'Plan Vivo',
-            'duration_months' => 24,
-            'price_per_ton' => 140000,
-            'stock_available' => 850,
-            'area_ha' => 3200,
-            'co2_per_year' => 12000,
-            'families_impacted' => 260,
-            'verified_year' => 2024,
-            'description' => 'Pengelolaan hutan rakyat bersama petani lokal untuk penyerapan karbon.',
-            'methodology' => 'Plan Vivo Standard',
-            'verification_status' => 'approved',
-            'reviewed_by' => $auditor->id,
-            'reviewed_at' => $reviewedAt,
-            'submitted_at' => $reviewedAt->copy()->subDays(7),
-        ]);
-
-        $solarRoof = $this->seedProject([
-            'owner_id' => $companyBuyer->id,
-            'company_name' => 'PT Nusantara Hijau',
-            'name' => 'PLTS Atap Komunitas Surabaya',
-            'category' => 'Renewable Energy',
-            'location' => 'Surabaya, Jawa Timur',
-            'standard' => 'Gold Standard',
-            'duration_months' => 24,
-            'price_per_ton' => 180000,
-            'stock_available' => 600,
-            'area_ha' => 120,
-            'co2_per_year' => 9800,
-            'families_impacted' => 180,
-            'verified_year' => 2025,
-            'description' => 'Pembangunan PLTS atap untuk fasilitas komunitas dan sekolah.',
-            'methodology' => 'Gold Standard Renewable Energy',
-            'verification_status' => 'approved',
-            'reviewed_by' => $auditor->id,
-            'reviewed_at' => $reviewedAt,
-            'submitted_at' => $reviewedAt->copy()->subDays(7),
-        ]);
-
-        $biogas = $this->seedProject([
-            'owner_id' => $companyBuyer->id,
-            'company_name' => 'PT Nusantara Hijau',
-            'name' => 'Biogas Desa Sukamaju',
-            'category' => 'Waste Management',
-            'location' => 'Sukamaju, Sulawesi Selatan',
-            'standard' => 'Verra VCS',
-            'duration_months' => 18,
-            'price_per_ton' => 125000,
-            'stock_available' => 300,
-            'area_ha' => 80,
-            'co2_per_year' => 6400,
-            'families_impacted' => 150,
-            'verified_year' => 2025,
-            'description' => 'Pengolahan limbah ternak menjadi biogas untuk rumah tangga desa.',
-            'methodology' => 'AMS-I.C',
-            'verification_status' => 'approved',
-            'reviewed_by' => $auditor->id,
-            'reviewed_at' => $reviewedAt,
-            'submitted_at' => $reviewedAt->copy()->subDays(7),
-        ]);
+        // Demo orders reference the canonical IDTBS dataset (seeded by
+        // ProjectSeeder before this seeder). Each lookup is guarded so the
+        // seeder is safe to run standalone.
+        $geothermal = $this->findDatasetProject('SPE-10-PR-VI-2023-14464');
+        $microHydro = $this->findDatasetProject('SPE-10-PR-X-2023-16887');
+        $biogas = $this->findDatasetProject('SPE-11-PR-VI-2024-18003');
+        $gasPower = $this->findDatasetProject('SPE-11-PR-VI-2024-16141');
 
         $companyEmission = $this->seedEmission($companyBuyer, [
             'calculation_mode' => 'company',
@@ -173,34 +91,42 @@ class DemoDataSeeder extends Seeder
             'total_ton' => 2.5,
         ]);
 
-        $this->seedOrder($companyBuyer, $mangrove, $companyEmission, $auditor, [
-            'order_number' => 'DEMO-ORD-2026-001',
-            'quantity' => 2,
-            'status' => 'completed',
-            'certificate_number' => 'CAMAR-DEMO-2026-001',
-            'days_ago' => 21,
-        ]);
+        if ($geothermal !== null) {
+            $this->seedOrder($companyBuyer, $geothermal, $companyEmission, $auditor, [
+                'order_number' => 'DEMO-ORD-2026-001',
+                'quantity' => 2,
+                'status' => 'completed',
+                'certificate_number' => 'CAMAR-DEMO-2026-001',
+                'days_ago' => 21,
+            ]);
+        }
 
-        $this->seedOrder($companyBuyer, $communityForest, $companyEmission, $auditor, [
-            'order_number' => 'DEMO-ORD-2026-002',
-            'quantity' => 1,
-            'status' => 'verified',
-            'days_ago' => 12,
-        ]);
+        if ($microHydro !== null) {
+            $this->seedOrder($companyBuyer, $microHydro, $companyEmission, $auditor, [
+                'order_number' => 'DEMO-ORD-2026-002',
+                'quantity' => 1,
+                'status' => 'verified',
+                'days_ago' => 12,
+            ]);
+        }
 
-        $this->seedOrder($companyBuyer, $biogas, $companyEmission, $auditor, [
-            'order_number' => 'DEMO-ORD-2026-003',
-            'quantity' => 1,
-            'status' => 'pending',
-            'days_ago' => 3,
-        ]);
+        if ($biogas !== null) {
+            $this->seedOrder($companyBuyer, $biogas, $companyEmission, $auditor, [
+                'order_number' => 'DEMO-ORD-2026-003',
+                'quantity' => 1,
+                'status' => 'pending',
+                'days_ago' => 3,
+            ]);
+        }
 
-        $this->seedOrder($personalBuyer, $solarRoof, $personalEmission, $auditor, [
-            'order_number' => 'DEMO-ORD-2026-004',
-            'quantity' => 1,
-            'status' => 'paid',
-            'days_ago' => 5,
-        ]);
+        if ($gasPower !== null) {
+            $this->seedOrder($personalBuyer, $gasPower, $personalEmission, $auditor, [
+                'order_number' => 'DEMO-ORD-2026-004',
+                'quantity' => 1,
+                'status' => 'paid',
+                'days_ago' => 5,
+            ]);
+        }
     }
 
     /**
@@ -218,15 +144,9 @@ class DemoDataSeeder extends Seeder
         );
     }
 
-    /**
-     * @param  array<string, mixed>  $attributes
-     */
-    private function seedProject(array $attributes): Project
+    private function findDatasetProject(string $projectCode): ?Project
     {
-        return Project::updateOrCreate(
-            ['name' => $attributes['name']],
-            $attributes
-        );
+        return Project::query()->where('project_code', $projectCode)->first();
     }
 
     /**

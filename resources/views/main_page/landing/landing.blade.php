@@ -131,10 +131,6 @@
                             @elseif($index === 1)
                                 <span class="project-badge-label baru">Baru</span>
                             @endif
-                            
-                            <div class="project-card__image">
-                                <img src="{{ $project->image_url }}" alt="{{ $project->name }}">
-                            </div>
 
                             <div class="project-card__body">
                                 <div class="project-card__category">{{ $project->category }}</div>
@@ -155,7 +151,7 @@
                                         <span class="duration-icon">📅</span>
                                         <span class="project-duration">{{ $project->duration_months ?? '0' }} Bulan</span>
                                     </div>
-                                    <span class="project-card__capacity">Stok: {{ number_format($project->stock_available) }} ton</span>
+                                    <span class="project-card__capacity">Vintage: {{ $project->vintage_year ?? '-' }}</span>
                                 </div>
 
                                 <div class="project-card__meta">
@@ -311,11 +307,6 @@
                 @foreach($project as $item)
                 <div class="col-md-6 col-lg-4">
                     <div class="project-card">
-
-                        <div class="project-card__image">
-                            <img src="{{ asset('images/' . ($item->image)) }}" alt="{{ $item->name ?? 'Proyek CAMAR' }}">
-                        </div>
-
                         <div class="project-card__body">
                             <div class="project-card__category">{{ $item->category }}</div>
 
@@ -335,7 +326,7 @@
                                     <span class="duration-icon">📅</span>
                                     <span class="project-duration">{{ $item->duration_months ?? '0' }} Bulan</span>
                                 </div>
-                                <span class="project-card__capacity">Stok: {{ number_format($item->stock_available) }} ton</span>
+                                <span class="project-card__capacity">Vintage: {{ $item->vintage_year ?? '-' }}</span>
                             </div>
                             
                             <div class="project-card__meta">

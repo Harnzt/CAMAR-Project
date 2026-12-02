@@ -27,11 +27,12 @@ class ProjectResource extends JsonResource
             'location' => $this->location,
             'category' => $this->category,
             'standard' => $this->standard,
-            'duration_months' => (int) $this->duration_months,
+            'duration_months' => $this->duration_months === null ? null : (int) $this->duration_months,
             'estimated_credits' => (int) ($this->co2_per_year ?? 0),
             'verification_status' => $this->verification_status,
-            'price_per_ton' => (float) $this->price_per_ton,
-            'stock_available' => (int) $this->stock_available,
+            'price_per_ton' => $this->price_per_ton !== null ? (float) $this->price_per_ton : null,
+            'vintage_year' => $this->vintage_year,
+            'age_years' => $this->age,
             'area_ha' => $this->area_ha === null ? null : (int) $this->area_ha,
             'families_impacted' => $this->families_impacted === null
                 ? null

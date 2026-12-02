@@ -29,9 +29,7 @@ class CartController extends Controller
                 }
 
                 $cart[$id]['name'] = $project->name;
-                $cart[$id]['image'] = $project->image;
                 $cart[$id]['price'] = $project->price_per_ton;
-                $cart[$id]['stock'] = $project->stock_available;
             }
 
             session()->put('cart', $cart);
@@ -49,14 +47,6 @@ class CartController extends Controller
         $pid = $request->project_id;
         $quantity = (int) $request->quantity;
         $existingQuantity = isset($cart[$pid]) ? (int) $cart[$pid]['quantity'] : 0;
-        $stock = (int) $project->stock_available;
-
-        if ($existingQuantity + $quantity > $stock) {
-            return response()->json([
-                'success' => false,
-                'message' => "Stok proyek \"{$project->name}\" hanya tersedia {$stock} ton.",
-            ], 422);
-        }
 
         if (isset($cart[$pid])) {
             $cart[$pid]['quantity'] = $existingQuantity + $quantity;
@@ -64,14 +54,11 @@ class CartController extends Controller
             $cart[$pid] = [
                 'project_id' => $pid,
                 'name' => $project->name,
-                'image' => $project->image,
                 'price' => $project->price_per_ton,
-                'stock' => $stock,
                 'quantity' => $quantity,
             ];
         }
 
-        $cart[$pid]['stock'] = $stock;
         $cart[$pid]['price'] = $project->price_per_ton;
 
         session()->put('cart', $cart);
@@ -102,17 +89,8 @@ class CartController extends Controller
             }
 
             $quantity = (int) $request->quantity;
-            $stock = (int) $project->stock_available;
-
-            if ($quantity > $stock) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Stok proyek hanya tersedia {$stock} ton.",
-                ], 422);
-            }
 
             $cart[$id]['quantity'] = $quantity;
-            $cart[$id]['stock'] = $stock;
             $cart[$id]['price'] = $project->price_per_ton;
             session()->put('cart', $cart);
         }

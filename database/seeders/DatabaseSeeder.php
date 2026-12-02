@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             AirportSeeder::class,
             AdminSeeder::class,
+            ProjectSeeder::class,
             DemoDataSeeder::class,
         ]);
     }

@@ -12,18 +12,16 @@ uses(RefreshDatabase::class);
 function createCatalogTestProject(array $attributes = []): Project
 {
     return Project::create(array_merge([
-        'name' => 'Proyek Hutan Uji',
-        'company_name' => 'PT Hutan Uji',
-        'category' => 'Forestry & Nature-Based',
-        'location' => 'Kalimantan Tengah',
-        'country' => 'Indonesia',
-        'duration_months' => 24,
+        'name' => 'Proyek Uji Katalog',
+        'company_name' => 'PT Uji Katalog',
+        'category' => 'IDTBS-RE',
+        'location' => 'Banyuwangi, Jawa Timur',
         'price_per_ton' => 150000,
-        'stock_available' => 50,
-        'eligible_supply' => 50,
+        'vintage_year' => 2021,
         'co2_per_year' => 500,
-        'description' => 'Proyek hutan uji untuk katalog.',
+        'description' => 'Proyek uji untuk katalog.',
         'verification_status' => 'approved',
+        'project_code' => 'CAT-'.Str::upper(Str::random(8)),
     ], $attributes));
 }
 
@@ -56,41 +54,19 @@ function catalogProjectPayload(array $attributes = []): array
     return array_merge([
         'name' => 'Proyek Baru Katalog',
         'company_name' => 'PT Baru Katalog',
-        'category' => 'Renewable Energy',
+        'category' => 'IDTBS-RE',
         'location' => 'Jawa Barat',
         'duration_months' => 12,
         'price_per_ton' => 100000,
-        'stock_available' => 25,
+        'vintage_year' => 2021,
         'description' => 'Deskripsi proyek baru.',
     ], $attributes);
 }
 
-test('project catalog lists the eligible dataset and hides ineligible projects', function () {
+test('project catalog lists approved projects and supports search', function () {
     $match = createCatalogTestProject([
         'name' => 'Mangrove Banyuwangi',
-        'location' => 'Banyuwangi',
-        'category' => 'Blue Carbon',
-    ]);
-
-    // Proyek gaya dataset: tanpa stok marketplace, hanya harga terbuka USD
-    $dataset = createCatalogTestProject([
-        'name' => 'Proyek Dataset USD',
-        'location' => 'Banyuwangi',
-        'country' => 'Peru',
-        'category' => 'Household & Community',
-        'project_code' => 'CAT-GS001',
-        'standard' => 'Gold Standard',
-        'price_per_ton' => null,
-        'price_per_ton_usd' => 12,
-        'stock_available' => 0,
-        'eligible_supply' => 900,
-        'vintage_year' => 2021,
-    ]);
-
-    $noSupply = createCatalogTestProject([
-        'name' => 'Mangrove Habis',
-        'location' => 'Banyuwangi',
-        'eligible_supply' => 0,
+        'location' => 'Banyuwangi, Jawa Timur',
     ]);
 
     $pending = createCatalogTestProject([
@@ -101,47 +77,47 @@ test('project catalog lists the eligible dataset and hides ineligible projects',
 
     $otherLocation = createCatalogTestProject([
         'name' => 'Proyek Sumatra',
-        'location' => 'Sumatra',
+        'location' => 'Medan, Sumatera Utara',
+        'category' => 'IDTBS',
     ]);
 
     $this->get(route('projects.index', ['search' => 'Banyuwangi']))
         ->assertOk()
-        ->assertSee($match->name)
-        ->assertSee($dataset->name)
-        ->assertSee('harga terbuka', false)
-        ->assertDontSee($noSupply->name)
-        ->assertDontSee($pending->name)
-        ->assertDontSee($otherLocation->name);
+        ->assertSee('Mangrove Banyuwangi')
+        ->assertDontSee('Mangrove Pending')
+        ->assertDontSee('Proyek Sumatra');
 });
 
-test('project catalog sorts by open USD price and leaves null prices last', function () {
-    $cheap = createCatalogTestProject([
-        'name' => 'Proyek USD Murah',
-        'price_per_ton' => null,
-        'price_per_ton_usd' => 10,
-    ]);
-    $expensive = createCatalogTestProject([
-        'name' => 'Proyek USD Mahal',
-        'price_per_ton' => null,
-        'price_per_ton_usd' => 50,
-    ]);
-    $idrOnly = createCatalogTestProject(['name' => 'Proyek IDR Saja']);
+test('project catalog filters by a single kelompok (category)', function () {
+    createCatalogTestProject(['name' => 'Proyek RE', 'category' => 'IDTBS-RE']);
+    createCatalogTestProject(['name' => 'Proyek IDTBS', 'category' => 'IDTBS']);
+
+    $this->get(route('projects.index', ['category' => 'IDTBS-RE']))
+        ->assertOk()
+        ->assertSee('Proyek RE')
+        ->assertDontSee('Proyek IDTBS');
+});
+
+test('project catalog sorts by IDR price and leaves null prices last', function () {
+    $cheap = createCatalogTestProject(['name' => 'Proyek Murah', 'price_per_ton' => 50000]);
+    $expensive = createCatalogTestProject(['name' => 'Proyek Mahal', 'price_per_ton' => 200000]);
+    $noPrice = createCatalogTestProject(['name' => 'Proyek Tanpa Harga', 'price_per_ton' => null]);
 
     $this->get(route('projects.index', ['sort' => 'price-low']))
         ->assertOk()
-        ->assertSeeInOrder([$cheap->name, $expensive->name, $idrOnly->name]);
+        ->assertSeeInOrder([$cheap->name, $expensive->name, $noPrice->name]);
 
     $this->get(route('projects.index', ['sort' => 'price-high']))
         ->assertOk()
-        ->assertSeeInOrder([$expensive->name, $cheap->name, $idrOnly->name]);
+        ->assertSeeInOrder([$expensive->name, $cheap->name, $noPrice->name]);
 });
 
-test('project catalog newest sort uses creation date', function () {
+test('project catalog relevance sort shows the newest project first', function () {
     $old = createCatalogTestProject(['name' => 'Proyek Lama Katalog']);
     $old->forceFill(['created_at' => now()->subDay()])->saveQuietly();
     $new = createCatalogTestProject(['name' => 'Proyek Baru Katalog']);
 
-    $this->get(route('projects.index', ['sort' => 'newest']))
+    $this->get(route('projects.index', ['sort' => 'relevance']))
         ->assertOk()
         ->assertSeeInOrder([$new->name, $old->name]);
 });
@@ -163,40 +139,32 @@ test('guest catalog links to public detail without project images', function () 
         ->assertDontSee('project-gallery', false);
 });
 
-test('project detail disables purchase controls when stock is empty', function () {
+test('project detail shows buy controls when IDR price is available', function () {
     $buyer = createCatalogTestBuyer();
-    $project = createCatalogTestProject(['stock_available' => 0]);
+    $project = createCatalogTestProject(['price_per_ton' => 120000]);
 
     $this->actingAs($buyer)
         ->get(route('projects.show', $project->id))
         ->assertOk()
-        ->assertSee('Stok kredit proyek ini sedang habis')
-        ->assertDontSee('id="btnBuyNowInstant"', false)
-        ->assertDontSee('id="addToCartBtn"', false);
+        ->assertSee('Rp 120.000')
+        ->assertSee('id="btnBuyNowInstant"', false)
+        ->assertSee('id="addToCartBtn"', false)
+        ->assertDontSee('Harga per ton belum tersedia');
 });
 
-test('buyer sees a registry info notice instead of a stock message on dataset projects', function () {
+test('project detail shows a price notice when price is unavailable', function () {
     $buyer = createCatalogTestBuyer();
-    $dataset = createCatalogTestProject([
-        'name' => 'Proyek Dataset Info',
-        'project_code' => 'CAT-GS002',
-        'price_per_ton' => null,
-        'price_per_ton_usd' => 9,
-        'stock_available' => 0,
-        'eligible_supply' => 1500,
-    ]);
+    $project = createCatalogTestProject(['name' => 'Proyek Tanpa Harga Detail', 'price_per_ton' => null]);
 
     $this->actingAs($buyer)
-        ->get(route('projects.show', $dataset->id))
+        ->get(route('projects.show', $project->id))
         ->assertOk()
-        ->assertSee('Proyek ini berasal dari dataset registry')
-        ->assertSee('belum tersedia')
-        ->assertDontSee('Stok kredit proyek ini sedang habis')
+        ->assertSee('Harga per ton belum tersedia untuk proyek ini')
         ->assertDontSee('id="btnBuyNowInstant"', false)
         ->assertDontSee('id="addToCartBtn"', false);
 });
 
-test('buyer sees personalized SAW recommendations with criteria labels', function () {
+test('buyer sees personalized SAW recommendations with binary criteria toggles', function () {
     $buyer = createCatalogTestBuyer();
     EmissionCalculation::create([
         'user_id' => $buyer->id,
@@ -208,23 +176,16 @@ test('buyer sees personalized SAW recommendations with criteria labels', functio
         'estimated_cost' => 26250,
         'price_per_ton' => 150000,
     ]);
-    createCatalogTestProject([
-        'name' => 'Proyek Rekomendasi Katalog',
-        'eligible_supply' => 50,
-        'country' => 'Indonesia',
-        'location' => 'Jawa Barat, Indonesia',
-    ]);
+    createCatalogTestProject(['name' => 'Proyek Rekomendasi Katalog', 'category' => 'IDTBS-RE']);
 
     $this->actingAs($buyer)
         ->get(route('projects.index'))
         ->assertOk()
         ->assertSee('Rekomendasi Proyek untuk Anda')
-        ->assertSee('Kualitas & Sertifikasi')
-        ->assertSee('Kesesuaian Lokasi')
-        ->assertSee('Preferensi Kriteria (skala 1–5)')
-        ->assertSee('Proyek Rekomendasi Katalog')
-        ->assertDontSee('/35')
-        ->assertDontSee('Anggaran ');
+        ->assertSee('Harga per Ton')
+        ->assertSee('Tahun Vintage')
+        ->assertSee('Preferensi Kriteria')
+        ->assertSee('Proyek Rekomendasi Katalog');
 });
 
 test('admin project form only accepts canonical categories', function () {
@@ -233,20 +194,20 @@ test('admin project form only accepts canonical categories', function () {
     $this->actingAs($admin)
         ->get(route('admin.projects.create'))
         ->assertOk()
-        ->assertSee('Household &amp; Community', false)
-        ->assertSee('Renewable Energy')
-        ->assertSee('Forestry &amp; Land Use', false);
+        ->assertSee('IDTBS-RE')
+        ->assertSee('IDTBS / IDTBSA')
+        ->assertSee('IDTBS');
 
     $this->actingAs($admin)
         ->post(route('admin.projects.store'), catalogProjectPayload(['category' => 'Kategori Bebas']))
         ->assertSessionHasErrors('category');
 
     $this->actingAs($admin)
-        ->post(route('admin.projects.store'), catalogProjectPayload(['category' => 'Renewable Energy', 'name' => 'Proyek Kategori Kanonik']))
+        ->post(route('admin.projects.store'), catalogProjectPayload(['category' => 'IDTBS-RE', 'name' => 'Proyek Kategori Kanonik']))
         ->assertRedirect(route('admin.projects.index'));
 
     expect(Project::query()->where('name', 'Proyek Kategori Kanonik')->value('category'))
-        ->toBe('Renewable Energy');
+        ->toBe('IDTBS-RE');
 });
 
 test('admin replaces and deletes project images from disk', function () {

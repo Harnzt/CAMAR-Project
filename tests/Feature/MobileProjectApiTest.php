@@ -16,7 +16,7 @@ function createMobileApiProject(array $attributes = []): Project
         'location' => 'Banyuwangi',
         'duration_months' => 24,
         'price_per_ton' => 150000,
-        'stock_available' => 500,
+        'vintage_year' => 2021,
         'co2_per_year' => 1200,
         'description' => 'Restorasi mangrove untuk penyerapan karbon.',
         'verification_status' => 'approved',
@@ -36,8 +36,7 @@ test('project catalog only returns approved projects and supports search', funct
         ->assertJsonPath('0.id', (string) $approved->id)
         ->assertJsonPath('0.title', 'Proyek Mangrove Mobile')
         ->assertJsonPath('0.duration_months', 24)
-        ->assertJsonPath('0.price_per_ton', 150000)
-        ->assertJsonPath('0.stock_available', 500);
+        ->assertJsonPath('0.price_per_ton', 150000);
 });
 
 test('home api returns latest approved projects and aggregate stats', function () {
@@ -50,24 +49,22 @@ test('home api returns latest approved projects and aggregate stats', function (
     createMobileApiProject([
         'owner_id' => $partner->id,
         'name' => 'Proyek Lama',
-        'stock_available' => 200,
         'created_at' => now()->subDay(),
     ]);
     $latest = createMobileApiProject([
         'owner_id' => $partner->id,
         'name' => 'Proyek Terbaru',
-        'stock_available' => 300,
         'created_at' => now(),
     ]);
     createMobileApiProject([
         'verification_status' => 'pending',
-        'stock_available' => 999,
     ]);
 
     $this->getJson('/api/v1/home')
         ->assertOk()
         ->assertJsonPath('stats.project_count', 2)
-        ->assertJsonPath('stats.carbon_available_ton', 500)
+        // carbon_available_ton = total produksi CO2e/tahun proyek approved (1200 + 1200)
+        ->assertJsonPath('stats.carbon_available_ton', 2400)
         ->assertJsonPath('stats.partner_count', 1)
         ->assertJsonPath('latest_projects.0.id', (string) $latest->id)
         ->assertJsonCount(2, 'latest_projects');

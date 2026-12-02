@@ -29,7 +29,7 @@ function mobileOrderProject(array $attributes = []): Project
         'location' => 'Banyuwangi',
         'duration_months' => 24,
         'price_per_ton' => 100000,
-        'stock_available' => 10,
+        'vintage_year' => 2021,
         'co2_per_year' => 500,
         'description' => 'Proyek untuk pengujian order API mobile.',
         'verification_status' => 'approved',
@@ -72,11 +72,11 @@ function mobileOrderRecord(User $buyer, Project $project, array $attributes = []
     ], $attributes));
 }
 
-test('mobile order creates a paid order, simulates payment, and decrements stock', function () {
+test('mobile order creates a paid order and simulates payment', function () {
     Event::fake([DashboardUpdated::class]);
 
     $buyer = mobileOrderBuyer();
-    $project = mobileOrderProject(['stock_available' => 10]);
+    $project = mobileOrderProject();
     mobileOrderEmission($buyer);
 
     Sanctum::actingAs($buyer);
@@ -92,8 +92,6 @@ test('mobile order creates a paid order, simulates payment, and decrements stock
         ->assertJsonPath('orders.0.payment_method', 'simulasi')
         ->assertJsonCount(1, 'order_ids');
 
-    expect($project->fresh()->stock_available)->toBe(8);
-
     $order = Order::query()->sole();
 
     expect($order->status)->toBe('paid')
@@ -102,28 +100,26 @@ test('mobile order creates a paid order, simulates payment, and decrements stock
         ->and($order->emission_calculation_id)->not->toBeNull();
 });
 
-test('mobile order rolls back all items when one project has insufficient stock', function () {
+test('mobile order rolls back all items when one project is not approved', function () {
     Event::fake([DashboardUpdated::class]);
 
     $buyer = mobileOrderBuyer();
-    $enough = mobileOrderProject(['name' => 'Proyek Cukup', 'stock_available' => 5]);
-    $scarce = mobileOrderProject(['name' => 'Proyek Kecil', 'stock_available' => 1]);
+    $approved = mobileOrderProject(['name' => 'Proyek Disetujui']);
+    $unapproved = mobileOrderProject(['name' => 'Proyek Belum Disetujui', 'verification_status' => 'pending']);
     mobileOrderEmission($buyer);
 
     Sanctum::actingAs($buyer);
 
     $this->postJson('/api/v1/orders', [
         'items' => [
-            ['project_id' => $enough->id, 'quantity' => 2],
-            ['project_id' => $scarce->id, 'quantity' => 3],
+            ['project_id' => $approved->id, 'quantity' => 2],
+            ['project_id' => $unapproved->id, 'quantity' => 1],
         ],
     ])
         ->assertUnprocessable()
-        ->assertJsonPath('message', 'Stok proyek "Proyek Kecil" tidak mencukupi.');
+        ->assertJsonPath('message', 'Proyek tidak tersedia atau belum disetujui.');
 
-    expect(Order::count())->toBe(0)
-        ->and($enough->fresh()->stock_available)->toBe(5)
-        ->and($scarce->fresh()->stock_available)->toBe(1);
+    expect(Order::count())->toBe(0);
 });
 
 test('mobile order requires an emission calculation', function () {
@@ -159,9 +155,9 @@ test('mobile order cannot buy an unapproved project', function () {
     expect(Order::count())->toBe(0);
 });
 
-test('mobile charge pays pending orders and decrements stock once', function () {
+test('mobile charge pays pending orders', function () {
     $buyer = mobileOrderBuyer();
-    $project = mobileOrderProject(['stock_available' => 10]);
+    $project = mobileOrderProject();
     $order = mobileOrderRecord($buyer, $project, ['quantity' => 2]);
 
     Sanctum::actingAs($buyer);
@@ -175,14 +171,13 @@ test('mobile charge pays pending orders and decrements stock once', function () 
         ->assertJsonPath('orders.0.status', 'paid')
         ->assertJsonPath('orders.0.payment_method', 'simulasi');
 
-    expect($project->fresh()->stock_available)->toBe(8)
-        ->and($order->fresh()->status)->toBe('paid')
+    expect($order->fresh()->status)->toBe('paid')
         ->and($order->fresh()->payment_method)->toBe('simulasi');
 });
 
 test('mobile charge rejects an already paid order with conflict', function () {
     $buyer = mobileOrderBuyer();
-    $project = mobileOrderProject(['stock_available' => 8]);
+    $project = mobileOrderProject();
     $order = mobileOrderRecord($buyer, $project, [
         'quantity' => 2,
         'status' => 'paid',
@@ -198,13 +193,12 @@ test('mobile charge rejects an already paid order with conflict', function () {
         ->assertConflict()
         ->assertJsonPath('message', 'Pesanan sudah dibayar. Pembayaran ulang tidak diizinkan.');
 
-    expect($project->fresh()->stock_available)->toBe(8)
-        ->and($order->fresh()->status)->toBe('paid');
+    expect($order->fresh()->status)->toBe('paid');
 });
 
-test('mobile charge rejects a cancelled order without touching stock', function () {
+test('mobile charge rejects a cancelled order', function () {
     $buyer = mobileOrderBuyer();
-    $project = mobileOrderProject(['stock_available' => 10]);
+    $project = mobileOrderProject();
     $order = mobileOrderRecord($buyer, $project, ['status' => 'cancelled']);
 
     Sanctum::actingAs($buyer);
@@ -216,8 +210,7 @@ test('mobile charge rejects a cancelled order without touching stock', function 
         ->assertUnprocessable()
         ->assertJsonPath('message', 'Pesanan dengan status "cancelled" tidak dapat dibayar.');
 
-    expect($project->fresh()->stock_available)->toBe(10)
-        ->and($order->fresh()->status)->toBe('cancelled');
+    expect($order->fresh()->status)->toBe('cancelled');
 });
 
 test('mobile charge cannot pay another buyers order', function () {
@@ -254,7 +247,7 @@ test('mobile transaction history only returns the authenticated buyers orders', 
 
 test('mobile dashboard computes tree equivalent from total offset', function () {
     $buyer = mobileOrderBuyer();
-    $project = mobileOrderProject(['stock_available' => 10]);
+    $project = mobileOrderProject();
     mobileOrderEmission($buyer);
     mobileOrderRecord($buyer, $project, ['quantity' => 1, 'status' => 'paid']);
 

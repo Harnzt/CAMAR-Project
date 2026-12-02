@@ -2,27 +2,20 @@
 
 namespace App\Models;
 
-use App\Services\ProjectEligibilityService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Project extends Model
 {
     /**
-     * Kategori proyek mengikuti klasifikasi dataset
-     * (Scope, Voluntary Registry Offsets Database).
+     * Kelompok proyek IDTBS (dari dataset). Dipakai sebagai filter
+     * constraint pada rekomendasi hibrida & dropdown filter katalog.
      */
     public const CATEGORIES = [
-        'Household & Community',
-        'Forestry & Land Use',
-        'Renewable Energy',
-        'Waste Management',
-        'Chemical Processes',
-        'Industrial & Commercial',
-        'Agriculture',
-        'Transportation',
-        'Engineered Removal',
-        'Carbon Capture & Storage',
+        'IDTBS-RE',
+        'IDTBS / IDTBSA',
+        'IDTBS-RE / IDTBSA-RE',
+        'IDTBS',
     ];
 
     // 1. Definisikan nama tabel (HANYA SEKALI)
@@ -44,7 +37,6 @@ class Project extends Model
         'standard',
         'duration_months',
         'price_per_ton',
-        'stock_available',
         'area_ha',
         'co2_per_year',
         'families_impacted',
@@ -74,7 +66,6 @@ class Project extends Model
     // 3. Konversi tipe data otomatis
     protected $casts = [
         'price_per_ton' => 'float',
-        'stock_available' => 'integer',
         'area_ha' => 'integer',
         'co2_per_year' => 'integer',
         'families_impacted' => 'integer',
@@ -163,23 +154,18 @@ class Project extends Model
     }
 
     /**
-     * Proyek yang layak direkomendasikan (Rule-Based Filtering R1-R3,
-     * lihat ProjectEligibilityService). Dipakai katalog & rekomendasi
-     * agar konsisten dengan hasil service.
+     * Umur proyek (tahun): tahun_sekarang - tahun_vintage + 1. Dipakai
+     * kriteria "Tahun Vintage" (BENEFIT) pada rekomendasi SAW.
      */
-    public function scopeEligible($query)
+    public function getAgeAttribute(): ?int
     {
-        return $query
-            ->where(fn ($q) => $q
-                ->whereNull('registry_status')
-                ->orWhereNotIn('registry_status', ProjectEligibilityService::INACTIVE_STATUSES))
-            ->where(fn ($q) => $q
-                ->whereNull('verification_status')
-                ->orWhere('verification_status', 'approved'))
-            ->where('eligible_supply', '>', 0)
-            ->where('name', '!=', '')
-            ->where('category', '!=', '')
-            ->where('country', '!=', '');
+        if ($this->vintage_year === null) {
+            return null;
+        }
+
+        $age = (int) now()->year - (int) $this->vintage_year + 1;
+
+        return $age > 0 ? $age : null;
     }
 
     public function reviewer()

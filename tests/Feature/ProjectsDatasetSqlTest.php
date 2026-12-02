@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 uses(RefreshDatabase::class);
 
 /**
- * Ubah SQL file (diformat untuk MySQL/phpMyAdmin) menjadi baris yang
+ * Ubah SQL file (diformat untuk MySQL/phpMyAdmin) menjadi statement yang
  * dapat dieksekusi SQLite di test: lewati comment & SET NAMES, dan
  * terjemahkan INSERT IGNORE menjadi INSERT OR IGNORE.
  *
@@ -45,20 +45,20 @@ function runDatasetSql(): void
     }
 }
 
-test('dataset SQL file imports 193 projects with unique project codes', function () {
+test('dataset SQL file imports 10 projects with unique project codes', function () {
     runDatasetSql();
 
     $imported = Project::query()->whereNotNull('project_code');
 
-    expect($imported->count())->toBe(193)
-        ->and(Project::query()->whereNotNull('project_code')->distinct()->count('project_code'))->toBe(193);
+    expect($imported->count())->toBe(10)
+        ->and(Project::query()->whereNotNull('project_code')->distinct()->count('project_code'))->toBe(10);
 });
 
 test('dataset SQL import is re-import safe (idempotent)', function () {
     runDatasetSql();
     runDatasetSql();
 
-    expect(Project::query()->whereNotNull('project_code')->count())->toBe(193);
+    expect(Project::query()->whereNotNull('project_code')->count())->toBe(10);
 });
 
 test('imported rows keep the data required by the recommendation pipeline', function () {
@@ -67,39 +67,23 @@ test('imported rows keep the data required by the recommendation pipeline', func
     // Query builder baru per asersi (builder Eloquent menumpuk where antar call)
     $imported = fn () => Project::query()->whereNotNull('project_code');
 
-    expect($imported()->where(fn ($q) => $q->whereNull('eligible_supply')->orWhere('eligible_supply', '<=', 0))->count())->toBe(0)
-        ->and($imported()->whereNull('price_per_ton_usd')->count())->toBe(0)
-        ->and($imported()->where(fn ($q) => $q->whereNull('country')->orWhere('country', ''))->count())->toBe(0)
+    expect($imported()->whereNull('price_per_ton')->count())->toBe(0)
+        ->and($imported()->whereNull('vintage_year')->count())->toBe(0)
+        ->and($imported()->where(fn ($q) => $q->whereNull('category')->orWhere('category', ''))->count())->toBe(0)
         ->and($imported()->where(fn ($q) => $q->whereNull('name')->orWhere('name', ''))->count())->toBe(0)
-        ->and($imported()->where('verification_status', 'approved')->count())->toBe(193);
+        ->and($imported()->where('verification_status', 'approved')->count())->toBe(10);
 });
 
-test('dataset SQL preserves UTF-8 text such as Türkiye', function () {
+test('dataset SQL imports the expected IDTBS projects with prices and vintage', function () {
     runDatasetSql();
 
-    $project = Project::query()->where('project_code', 'GS436')->first();
+    $lahendong = Project::query()->where('project_code', 'SPE-10-PR-VI-2023-14464')->first();
 
-    expect($project)->not->toBeNull()
-        ->and($project->country)->toBe('Türkiye')
-        ->and($project->name)->toContain('Akbuk Wind Farm');
-});
-
-test('dataset import normalizes legacy demo projects for the same eligibility rules', function () {
-    Project::create([
-        'name' => 'Proyek Legacy Mangrove',
-        'company_name' => 'PT Legacy',
-        'category' => 'Blue Carbon',
-        'location' => 'Riau, Indonesia',
-        'price_per_ton' => 150000,
-        'stock_available' => 300,
-        'verification_status' => 'approved',
-    ]);
-
-    runDatasetSql();
-
-    $legacy = Project::query()->where('name', 'Proyek Legacy Mangrove')->first();
-
-    expect($legacy->category)->toBe('Forestry & Land Use')
-        ->and((float) $legacy->eligible_supply)->toBe(300.0)
-        ->and($legacy->country)->toBe('Indonesia');
+    expect($lahendong)->not->toBeNull()
+        ->and($lahendong->name)->toBe('Lahendong U5&6')
+        ->and($lahendong->category)->toBe('IDTBS-RE')
+        ->and((float) $lahendong->price_per_ton)->toBe(120000.0)
+        ->and($lahendong->vintage_year)->toBe(2016)
+        ->and($lahendong->location)->toBe('Sulawesi Utara')
+        ->and($lahendong->verification_status)->toBe('approved');
 });

@@ -37,14 +37,15 @@ function createCheckoutProject(array $attributes = []): Project
     return Project::create(array_merge([
         'name' => 'Proyek Checkout Uji',
         'company_name' => 'PT Checkout Uji',
-        'category' => 'Forestry & Nature-Based',
-        'location' => 'Kalimantan Tengah',
+        'category' => 'IDTBS-RE',
+        'location' => 'Jawa Barat',
         'duration_months' => 24,
         'price_per_ton' => 100000,
-        'stock_available' => 10,
+        'vintage_year' => 2021,
         'co2_per_year' => 500,
         'description' => 'Proyek untuk pengujian checkout.',
         'verification_status' => 'approved',
+        'project_code' => 'CKO-'.strtoupper(fake()->unique()->bothify('????')),
     ], $attributes));
 }
 
@@ -84,9 +85,9 @@ function createCheckoutOrder(User $buyer, Project $project, array $attributes = 
     ], $attributes));
 }
 
-test('web checkout creates paid order and decrements stock', function () {
+test('web checkout creates a paid order', function () {
     $buyer = createCheckoutBuyer();
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     createCheckoutCalculation($buyer);
 
     $this->actingAs($buyer)
@@ -106,8 +107,7 @@ test('web checkout creates paid order and decrements stock', function () {
         ->and((int) $order->quantity)->toBe(2)
         ->and((float) $order->subtotal)->toBe(200000.0)
         ->and((float) $order->tax)->toBe(22000.0)
-        ->and((float) $order->total_price)->toBe(222000.0)
-        ->and($project->fresh()->stock_available)->toBe(8);
+        ->and((float) $order->total_price)->toBe(222000.0);
 
     $redirectUrl = route('orders.success.multi', ['ids' => $order->id]);
 
@@ -115,6 +115,24 @@ test('web checkout creates paid order and decrements stock', function () {
         ->get($redirectUrl)
         ->assertOk()
         ->assertSee('Pembayaran Berhasil');
+});
+
+test('web checkout accepts any whole quantity without a stock cap', function () {
+    $buyer = createCheckoutBuyer('buyer-large-qty@example.test');
+    $project = createCheckoutProject();
+    createCheckoutCalculation($buyer);
+
+    $this->actingAs($buyer)
+        ->postJson(route('orders.store'), [
+            'items' => [[
+                'project_id' => $project->id,
+                'quantity' => 50,
+            ]],
+        ])
+        ->assertOk()
+        ->assertJson(['success' => true]);
+
+    expect(Order::query()->firstOrFail()->quantity)->toBe(50);
 });
 
 test('web checkout clears purchased items from the cart', function () {
@@ -130,7 +148,6 @@ test('web checkout clears purchased items from the cart', function () {
                     'name' => $project->name,
                     'image' => $project->image,
                     'price' => $project->price_per_ton,
-                    'stock' => $project->stock_available,
                     'quantity' => 1,
                 ],
             ],
@@ -146,26 +163,7 @@ test('web checkout clears purchased items from the cart', function () {
     expect(session('cart'))->toBeEmpty();
 });
 
-test('web checkout rejects quantities above stock without creating an order', function () {
-    $buyer = createCheckoutBuyer('buyer-stock@example.test');
-    $project = createCheckoutProject(['stock_available' => 1]);
-    createCheckoutCalculation($buyer);
-
-    $this->actingAs($buyer)
-        ->postJson(route('orders.store'), [
-            'items' => [[
-                'project_id' => $project->id,
-                'quantity' => 2,
-            ]],
-        ])
-        ->assertStatus(422)
-        ->assertJson(['success' => false]);
-
-    expect(Order::query()->count())->toBe(0)
-        ->and($project->fresh()->stock_available)->toBe(1);
-});
-
-test('web checkout validation errors return 422 instead of 500', function () {
+test('web checkout rejects quantities below one ton', function () {
     $buyer = createCheckoutBuyer('buyer-validation@example.test');
     $project = createCheckoutProject();
     createCheckoutCalculation($buyer);
@@ -240,9 +238,9 @@ test('success page rejects orders that are not paid yet', function () {
         ->assertRedirect(route('orders.index'));
 });
 
-test('midtrans finish is idempotent and never decrements stock twice', function () {
+test('midtrans finish is idempotent and only pays once', function () {
     $buyer = createCheckoutBuyer('buyer-midtrans-finish@example.test');
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     $order = createCheckoutOrder($buyer, $project, ['quantity' => 2]);
 
     $this->actingAs($buyer)
@@ -250,15 +248,14 @@ test('midtrans finish is idempotent and never decrements stock twice', function 
         ->get(route('orders.midtrans.finish'))
         ->assertRedirect();
 
-    expect($order->fresh()->status)->toBe('paid')
-        ->and($project->fresh()->stock_available)->toBe(8);
+    expect($order->fresh()->status)->toBe('paid');
 
     $this->actingAs($buyer)
         ->withSession(['pending_transaction_ids' => [$order->id]])
         ->get(route('orders.midtrans.finish'))
         ->assertRedirect();
 
-    expect($project->fresh()->stock_available)->toBe(8);
+    expect($order->fresh()->status)->toBe('paid');
 });
 
 test('midtrans webhook only updates orders belonging to the same buyer', function () {
@@ -266,8 +263,8 @@ test('midtrans webhook only updates orders belonging to the same buyer', functio
 
     $buyerA = createCheckoutBuyer('buyer-webhook-a@example.test');
     $buyerB = createCheckoutBuyer('buyer-webhook-b@example.test');
-    $projectA = createCheckoutProject(['name' => 'Proyek Webhook A', 'stock_available' => 10]);
-    $projectB = createCheckoutProject(['name' => 'Proyek Webhook B', 'stock_available' => 10]);
+    $projectA = createCheckoutProject(['name' => 'Proyek Webhook A']);
+    $projectB = createCheckoutProject(['name' => 'Proyek Webhook B']);
 
     $timestamp = time();
     $suffixA = strtoupper(fake()->bothify('????'));
@@ -297,18 +294,16 @@ test('midtrans webhook only updates orders belonging to the same buyer', functio
 
     expect($orderA1->fresh()->status)->toBe('paid')
         ->and($orderA2->fresh()->status)->toBe('paid')
-        ->and($orderB->fresh()->status)->toBe('pending')
-        ->and($projectA->fresh()->stock_available)->toBe(8)
-        ->and($projectB->fresh()->stock_available)->toBe(10);
+        ->and($orderB->fresh()->status)->toBe('pending');
 
     $this->postJson(route('orders.midtrans.notification'), $payload)->assertOk();
 
-    expect($projectA->fresh()->stock_available)->toBe(8);
+    expect($orderA1->fresh()->status)->toBe('paid');
 });
 
-test('super admin cancellation restores stock and later refund is rejected', function () {
+test('super admin cancellation blocks a later refund', function () {
     $buyer = createCheckoutBuyer('buyer-admin-restore@example.test');
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     $admin = createCheckoutAdmin('super_admin');
     createCheckoutCalculation($buyer);
 
@@ -322,7 +317,6 @@ test('super admin cancellation restores stock and later refund is rejected', fun
         ->assertOk();
 
     $order = Order::query()->firstOrFail();
-    expect($project->fresh()->stock_available)->toBe(7);
 
     $this->actingAs($admin)
         ->from(route('admin.transactions.index'))
@@ -332,8 +326,7 @@ test('super admin cancellation restores stock and later refund is rejected', fun
         ])
         ->assertRedirect(route('admin.transactions.index'));
 
-    expect($order->fresh()->status)->toBe('cancelled')
-        ->and($project->fresh()->stock_available)->toBe(10);
+    expect($order->fresh()->status)->toBe('cancelled');
 
     $this->actingAs($admin)
         ->from(route('admin.transactions.index'))
@@ -343,20 +336,19 @@ test('super admin cancellation restores stock and later refund is rejected', fun
         ])
         ->assertSessionHasErrors('status');
 
-    expect($order->fresh()->status)->toBe('cancelled')
-        ->and($project->fresh()->stock_available)->toBe(10);
+    expect($order->fresh()->status)->toBe('cancelled');
 });
 
-test('super admin refund restores stock exactly once', function () {
+test('super admin refund makes the order terminal', function () {
     $buyer = createCheckoutBuyer('buyer-admin-refund@example.test');
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     $admin = createCheckoutAdmin('super_admin');
     $order = createCheckoutOrder($buyer, $project, [
         'status' => 'paid',
         'quantity' => 3,
     ]);
-    $project->decrement('stock_available', 3);
 
+    // paid -> refunded (diperbolehkan, wajib dicatat).
     $this->actingAs($admin)
         ->from(route('admin.transactions.index'))
         ->patch(route('admin.transactions.update', $order), [
@@ -365,23 +357,23 @@ test('super admin refund restores stock exactly once', function () {
         ])
         ->assertRedirect(route('admin.transactions.index'));
 
-    expect($order->fresh()->status)->toBe('refunded')
-        ->and($project->fresh()->stock_available)->toBe(10);
+    expect($order->fresh()->status)->toBe('refunded');
 
+    // refunded adalah status terminal: transisi ke status lain ditolak.
     $this->actingAs($admin)
         ->from(route('admin.transactions.index'))
         ->patch(route('admin.transactions.update', $order), [
-            'status' => 'refunded',
-            'admin_notes' => 'Pengembalian dana ganda.',
+            'status' => 'completed',
+            'admin_notes' => 'Coba menerbitkan sertifikat setelah refund.',
         ])
-        ->assertRedirect(route('admin.transactions.index'));
+        ->assertSessionHasErrors('status');
 
-    expect($project->fresh()->stock_available)->toBe(10);
+    expect($order->fresh()->status)->toBe('refunded');
 });
 
 test('super admin cannot move a paid order back to pending', function () {
     $buyer = createCheckoutBuyer('buyer-admin-backward@example.test');
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     $admin = createCheckoutAdmin('super_admin');
     createCheckoutCalculation($buyer);
 
@@ -404,13 +396,12 @@ test('super admin cannot move a paid order back to pending', function () {
         ])
         ->assertSessionHasErrors('status');
 
-    expect($order->fresh()->status)->toBe('paid')
-        ->and($project->fresh()->stock_available)->toBe(8);
+    expect($order->fresh()->status)->toBe('paid');
 });
 
-test('super admin marking a pending order paid decrements stock', function () {
+test('super admin marking a pending order paid keeps it paid', function () {
     $buyer = createCheckoutBuyer('buyer-admin-pay@example.test');
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     $admin = createCheckoutAdmin('super_admin');
     $order = createCheckoutOrder($buyer, $project, ['quantity' => 2]);
 
@@ -421,8 +412,7 @@ test('super admin marking a pending order paid decrements stock', function () {
         ])
         ->assertRedirect(route('admin.transactions.index'));
 
-    expect($order->fresh()->status)->toBe('paid')
-        ->and($project->fresh()->stock_available)->toBe(8);
+    expect($order->fresh()->status)->toBe('paid');
 });
 
 test('auditor can verify and complete a paid order', function () {
@@ -453,7 +443,7 @@ test('auditor can verify and complete a paid order', function () {
 
 test('plain admin without transaction permission cannot update order status', function () {
     $buyer = createCheckoutBuyer('buyer-admin-forbidden@example.test');
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     $admin = createCheckoutAdmin('admin');
     $order = createCheckoutOrder($buyer, $project, ['quantity' => 2]);
 
@@ -464,19 +454,17 @@ test('plain admin without transaction permission cannot update order status', fu
         ])
         ->assertForbidden();
 
-    expect($order->fresh()->status)->toBe('pending')
-        ->and($project->fresh()->stock_available)->toBe(10);
+    expect($order->fresh()->status)->toBe('pending');
 });
 
 test('auditor cannot cancel a paid order', function () {
     $buyer = createCheckoutBuyer('buyer-auditor-cancel@example.test');
-    $project = createCheckoutProject(['stock_available' => 10]);
+    $project = createCheckoutProject();
     $auditor = createCheckoutAdmin('auditor');
     $order = createCheckoutOrder($buyer, $project, [
         'status' => 'paid',
         'quantity' => 2,
     ]);
-    $project->decrement('stock_available', 2);
 
     $this->actingAs($auditor)
         ->from(route('admin.transactions.index'))
@@ -486,24 +474,23 @@ test('auditor cannot cancel a paid order', function () {
         ])
         ->assertSessionHasErrors('status');
 
-    expect($order->fresh()->status)->toBe('paid')
-        ->and($project->fresh()->stock_available)->toBe(8);
+    expect($order->fresh()->status)->toBe('paid');
 });
 
-test('cart rejects quantities above the available stock', function () {
-    $buyer = createCheckoutBuyer('buyer-cart-stock@example.test');
-    $project = createCheckoutProject(['stock_available' => 2]);
+test('cart accepts a large quantity without a stock cap', function () {
+    $buyer = createCheckoutBuyer('buyer-cart-qty@example.test');
+    $project = createCheckoutProject();
     createCheckoutCalculation($buyer);
 
     $this->actingAs($buyer)
         ->postJson(route('cart.add'), [
             'project_id' => $project->id,
-            'quantity' => 3,
+            'quantity' => 25,
         ])
-        ->assertStatus(422)
-        ->assertJson(['success' => false]);
+        ->assertOk()
+        ->assertJson(['success' => true]);
 
-    expect(session('cart', []))->toBeEmpty();
+    expect(session('cart.'.(string) $project->id.'.quantity'))->toBe(25);
 });
 
 test('cart count endpoint returns the number of cart items', function () {
@@ -516,4 +503,24 @@ test('cart count endpoint returns the number of cart items', function () {
     ])->getJson(route('cart.count'))
         ->assertOk()
         ->assertJson(['count' => 1]);
+});
+
+test('buyer can view cart with items and no project image is rendered', function () {
+    $buyer = createCheckoutBuyer('buyer-cart-view@example.test');
+    $project = createCheckoutProject();
+
+    $response = $this->actingAs($buyer)->withSession([
+        'cart' => [
+            $project->id => [
+                'name' => $project->name,
+                'price' => $project->price_per_ton,
+                'quantity' => 2,
+            ],
+        ],
+    ])->get(route('cart.index'));
+
+    $response->assertOk()
+        ->assertSee('Keranjang Belanja')
+        ->assertSee($project->name)
+        ->assertDontSee('project-card__image');
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\EmissionCalculation;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\UserProjectPreference;
@@ -15,16 +16,11 @@ function facadeTestProject(array $attributes = []): Project
     return Project::create(array_merge([
         'name' => 'Proyek Uji Facade',
         'company_name' => 'PT Uji Facade',
-        'category' => 'Household & Community',
-        'country' => 'Peru',
-        'location' => 'Peru',
-        'standard' => 'Gold Standard',
-        'registry' => 'GOLD',
-        'registry_status' => 'Gold Standard Certified Project',
+        'category' => 'IDTBS-RE',
+        'location' => 'Jawa Barat',
+        'price_per_ton' => 100000,
+        'vintage_year' => 2020,
         'verification_status' => 'approved',
-        'eligible_supply' => 1000,
-        'price_per_ton_usd' => 10,
-        'stock_available' => 0,
         'project_code' => 'FAC-'.Str::upper(Str::random(8)),
     ], $attributes));
 }
@@ -47,20 +43,13 @@ function facadeTestBuyer(?array $importance = null): User
     return $user;
 }
 
-test('recommend returns SAW ranked eligible projects with attributes attached', function () {
+test('recommend returns SAW ranked approved projects with attributes attached', function () {
     $user = facadeTestBuyer();
-    facadeTestProject(['name' => 'Proyek Pertama']);
-    facadeTestProject(['name' => 'Proyek Kedua']);
-    facadeTestProject([
-        'name' => 'Proyek Belum Disetujui',
-        'verification_status' => 'pending',
-    ]);
-    facadeTestProject([
-        'name' => 'Proyek Habis Supply',
-        'eligible_supply' => 0,
-    ]);
+    facadeTestProject(['name' => 'Proyek Pertama', 'category' => 'IDTBS-RE']);
+    facadeTestProject(['name' => 'Proyek Kedua', 'category' => 'IDTBS']);
+    facadeTestProject(['name' => 'Proyek Belum Disetujui', 'verification_status' => 'pending']);
 
-    $result = app(ProjectRecommendationService::class)->recommend($user, null, 5);
+    $result = app(ProjectRecommendationService::class)->recommend($user, null, 6);
 
     expect($result)->toHaveCount(2)
         ->and($result->every(fn (Project $p) => $p->getAttribute('saw_score') !== null
@@ -69,91 +58,72 @@ test('recommend returns SAW ranked eligible projects with attributes attached', 
         ->and($result->pluck('saw_rank')->all())->toBe([1, 2]);
 });
 
-test('recommend caps results at five per category and honors the category filter', function () {
+test('recommend applies the category constraint and caps at the limit', function () {
     $user = facadeTestBuyer();
 
-    foreach (range(1, 7) as $i) {
+    foreach (range(1, 8) as $i) {
         facadeTestProject([
             'name' => "Angin {$i}",
-            'category' => 'Renewable Energy',
-            'price_per_ton_usd' => 9 + $i,
+            'category' => 'IDTBS-RE',
+            'price_per_ton' => 78000 + $i,
         ]);
     }
-    facadeTestProject([
-        'name' => 'Biomassa',
-        'category' => 'Agriculture',
-        'price_per_ton_usd' => 20, // termahal: di bobot setara tetap di luar top-5
-    ]);
+    facadeTestProject(['name' => 'Biogas', 'category' => 'IDTBS', 'price_per_ton' => 120000]);
 
     $service = app(ProjectRecommendationService::class);
 
-    $all = $service->recommend($user, null, 5);
-    expect($all)->toHaveCount(5)
-        ->and($all->every(fn (Project $p) => $p->category === 'Renewable Energy'))->toBeTrue();
+    // Tanpa filter kelompok: semua 9 approved masuk, dipotong ke limit 6.
+    $all = $service->recommend($user, null, 6);
+    expect($all)->toHaveCount(6);
 
-    $agriculture = $service->recommend($user, null, 5, null, 'Agriculture');
-    expect($agriculture)->toHaveCount(1)
-        ->and($agriculture->first()->name)->toBe('Biomassa');
+    // Tepat satu kelompok dipilih -> hanya kategori itu yang lolos.
+    $filtered = $service->recommend($user, null, 6, null, categories: ['IDTBS']);
+    expect($filtered)->toHaveCount(1)
+        ->and($filtered->first()->name)->toBe('Biogas')
+        ->and($filtered->first()->category)->toBe('IDTBS');
+
+    // Lebih dari satu kelompok -> constraint dilewati, semua lolos.
+    $multi = $service->recommend($user, null, 20, null, categories: ['IDTBS-RE', 'IDTBS']);
+    expect($multi)->toHaveCount(9);
 });
 
-test('purchasable mode restricts recommendations to projects with stock and IDR price', function () {
-    $user = facadeTestBuyer();
-    $purchasable = facadeTestProject([
-        'name' => 'Proyek Dapat Dibeli',
-        'price_per_ton' => 150000,
-        'stock_available' => 50,
+test('recommend limits total cost by emission and price', function () {
+    $user = facadeTestBuyer(['price' => 1, 'vintage' => 0]);
+    $project = facadeTestProject(['price_per_ton' => 100000, 'vintage_year' => 2020]);
+
+    $emission = EmissionCalculation::create([
+        'user_id' => $user->id,
+        'total_kg' => 1500,
+        'total_ton' => 1.5,
     ]);
-    facadeTestProject(['name' => 'Proyek Dataset Saja']);
 
-    $result = app(ProjectRecommendationService::class)
-        ->recommend($user, null, 5, null, null, true);
+    $result = app(ProjectRecommendationService::class)->recommend($user, $emission, 6);
 
-    expect($result)->toHaveCount(1)
-        ->and($result->first()->id)->toBe($purchasable->id);
+    expect((float) $result->first()->getAttribute('estimated_total_cost'))->toBe(150000.0);
 });
 
-test('scoreProject ranks within the full eligible set and leaves non-eligible projects untouched', function () {
+test('scoreProject ranks within the full approved set and leaves non-approved projects untouched', function () {
     $user = facadeTestBuyer();
-    $eligible = facadeTestProject(['name' => 'Proyek Eligible']);
-    $ineligible = facadeTestProject(['name' => 'Proyek Non Eligible', 'eligible_supply' => 0]);
+    $approved = facadeTestProject(['name' => 'Proyek Approved']);
+    $pending = facadeTestProject(['name' => 'Proyek Pending', 'verification_status' => 'pending']);
 
     $service = app(ProjectRecommendationService::class);
 
-    $scored = $service->scoreProject($eligible, $user);
-    // satu-satunya eligible: standard/price/supply unik -> 1.0; quality &
-    // location null (user tanpa alamat) -> netral 0.5; V = 0.2*(1+1+1+0.5+0.5)
-    expect($scored->getAttribute('saw_score'))->toEqualWithDelta(0.8, 1e-9)
-        ->and($scored->getAttribute('saw_rank'))->toBe(1);
+    $scored = $service->scoreProject($approved, $user);
+    expect($scored->getAttribute('saw_rank'))->toBe(1);
 
-    $untouched = $service->scoreProject($ineligible, $user);
+    $untouched = $service->scoreProject($pending, $user);
     expect($untouched->getAttribute('saw_score'))->toBeNull();
 });
 
 test('weightsForUser is individual per user and sums to one', function () {
-    $a = facadeTestBuyer(['quality' => 5, 'standard' => 1, 'price' => 1, 'location' => 1, 'supply' => 1]);
-    $b = facadeTestBuyer();
+    $a = facadeTestBuyer(['price' => 1, 'vintage' => 0]);
+    $b = facadeTestBuyer(['price' => 0, 'vintage' => 1]);
+    $c = facadeTestBuyer();
 
     $service = app(ProjectRecommendationService::class);
 
-    $weightsA = $service->weightsForUser($a);
-    $weightsB = $service->weightsForUser($b);
-
-    expect(array_sum($weightsA))->toEqualWithDelta(1.0, 1e-9)
-        ->and(array_sum($weightsB))->toEqualWithDelta(1.0, 1e-9)
-        ->and($weightsA['quality'])->toEqualWithDelta(5 / 9, 1e-9)
-        ->and($weightsB['quality'])->toEqualWithDelta(0.2, 1e-9) // user B tanpa preferensi: bobot setara
-        ->and($weightsA)->not->toEqual($weightsB);
-});
-
-test('prepare exposes the rule-based filtering report', function () {
-    facadeTestProject(['name' => 'Layak']);
-    facadeTestProject(['name' => 'Supply Nol', 'eligible_supply' => 0]);
-    facadeTestProject(['name' => 'Status Mati', 'registry_status' => 'Withdrawn']);
-
-    $report = app(ProjectRecommendationService::class)->prepare(null)['report'];
-
-    expect($report['total'])->toBe(3)
-        ->and($report['eligible'])->toBe(1)
-        ->and($report['excluded_count'])->toBe(2)
-        ->and(collect($report['excluded'])->pluck('name')->all())->toBe(['Supply Nol', 'Status Mati']);
+    expect($service->weightsForUser($a))->toEqual(['price' => 1.0, 'vintage' => 0.0])
+        ->and($service->weightsForUser($b))->toEqual(['price' => 0.0, 'vintage' => 1.0])
+        ->and(array_sum($service->weightsForUser($c)))->toEqualWithDelta(1.0, 1e-9);
 });

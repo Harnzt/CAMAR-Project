@@ -95,19 +95,18 @@ function informationServiceProject(): Project
     return Project::create([
         'name' => 'Mangrove Blue Carbon Riau',
         'company_name' => 'Riau Mangrove Project',
-        'category' => 'Forestry & Land Use',
+        'category' => 'IDTBS-RE',
         'location' => 'Riau, Indonesia',
         'country' => 'Indonesia',
         'standard' => 'Verra VCS',
         'verified_year' => 2025,
         'verification_status' => 'approved',
         'price_per_ton' => 255000,
-        'stock_available' => 69,
+        'vintage_year' => 2022,
         'duration_months' => 48,
         'area_ha' => 700,
         'co2_per_year' => 12000,
         'families_impacted' => 240,
-        'eligible_supply' => 69,
         'description' => 'Restorasi ekosistem mangrove di pesisir Riau.',
         'methodology' => 'Restorasi dan perlindungan mangrove.',
     ]);
@@ -168,37 +167,34 @@ test('it explains recommendation using personalized SAW scoring', function () {
     expect($answer['custom']['type'])->toBe('recommendation_explanation_result')
         ->and($answer['custom']['eligible'])->toBeTrue()
         ->and($answer['custom']['saw']['rank'])->toBe(1)
-        // quality null -> 0.5; standard unik -> 1; price null -> 0.5;
-        // lokasi cocok (Riau/Indonesia) -> 1; supply unik -> 1; V = 0.8
-        ->and($answer['custom']['saw']['score'])->toEqualWithDelta(0.8, 1e-9)
+        // Satu-satunya proyek disetujui: harga terendah (cost -> 1.0) dan
+        // vintage terlama (benefit -> 1.0), bobot default 0.5/0.5 => V = 1.0
+        ->and($answer['custom']['saw']['score'])->toEqualWithDelta(1.0, 1e-9)
         ->and($answer['text'])->toContain('Simple Additive Weighting')
-        ->and($answer['text'])->toContain('skor SAW 0,800')
+        ->and($answer['text'])->toContain('skor SAW 1,000')
         ->and($answer['text'])->toContain('peringkat 1');
 });
 
-test('it explains that a non-eligible project is filtered out by the rules', function () {
-    $ineligible = Project::create([
-        'name' => 'Proyek Supply Habis',
-        'company_name' => 'PT Habis',
-        'category' => 'Agriculture',
+test('it reports no explainable project when only unapproved projects exist', function () {
+    Project::create([
+        'name' => 'Proyek Belum Disetujui',
+        'company_name' => 'PT Belum Disetujui',
+        'category' => 'IDTBS',
         'location' => 'Riau, Indonesia',
-        'country' => 'Indonesia',
-        'verification_status' => 'approved',
-        'eligible_supply' => 0,
+        'price_per_ton' => 100000,
+        'verification_status' => 'pending',
     ]);
 
     $answer = informationServiceWith(
         informationServiceEmission(),
-        $ineligible
+        null
     )->answer(
         'recommendation_explanation_request',
-        'mengapa Proyek Supply Habis direkomendasikan',
+        'mengapa Proyek Belum Disetujui direkomendasikan',
         informationServiceBuyer()
     );
 
-    expect($answer['custom']['type'])->toBe('recommendation_explanation_result')
-        ->and($answer['custom']['eligible'])->toBeFalse()
-        ->and($answer['text'])->toContain('tidak termasuk himpunan proyek layak');
+    expect($answer['custom']['type'])->toBe('recommendation_explanation_empty');
 });
 
 test('it calculates remaining emissions from successful orders and excludes pending orders', function () {
@@ -275,7 +271,6 @@ test('it compares two projects using current project records', function () {
         'standard' => 'Gold Standard',
         'verification_status' => 'approved',
         'price_per_ton' => 210000,
-        'stock_available' => 120,
     ]);
     $second->id = 8;
 

@@ -8,7 +8,6 @@ use App\Http\Requests\Api\ChargeOrderRequest;
 use App\Http\Requests\Api\StoreOrderRequest;
 use App\Models\Order;
 use App\Services\OrderService;
-use App\Services\OrderStockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +18,6 @@ class OrderController extends Controller
     private const SUCCESSFUL_STATUSES = ['paid', 'verified', 'completed'];
 
     public function __construct(
-        private readonly OrderStockService $stock,
         private readonly OrderService $orders,
     ) {}
 
@@ -103,12 +101,6 @@ class OrderController extends Controller
 
         DB::transaction(function () use ($orders) {
             foreach ($orders as $order) {
-                if (! $this->stock->decrement($order)) {
-                    $projectName = $order->project?->name ?? 'Proyek';
-
-                    abort(422, "Stok proyek \"{$projectName}\" tidak mencukupi.");
-                }
-
                 $order->update([
                     'status' => 'paid',
                     'status_updated_at' => now(),

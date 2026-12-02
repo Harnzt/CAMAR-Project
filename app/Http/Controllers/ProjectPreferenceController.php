@@ -22,8 +22,10 @@ class ProjectPreferenceController extends Controller
             ['importance' => $importance],
         );
 
-        $target = $request->query('category')
-            ? route('projects.index', ['category' => $request->query('category')])
+        $category = $request->input('category');
+
+        $target = $category
+            ? route('projects.index', ['category' => $category])
             : route('projects.index');
 
         return redirect($target)->with('preference_updated', true);

@@ -24,7 +24,7 @@ test('database seeder creates a complete demo dataset', function () {
         ->and($companyBuyer->account_category)->toBe('company')
         ->and($companyBuyer->status)->toBe('verified')
         ->and(Hash::check('Demo123!', $companyBuyer->password))->toBeTrue()
-        ->and(Project::query()->where('verification_status', 'approved')->count())->toBe(4)
+        ->and(Project::query()->where('verification_status', 'approved')->count())->toBe(10)
         ->and(EmissionCalculation::query()->count())->toBe(2)
         ->and(Order::query()->count())->toBe(4);
 
@@ -36,7 +36,8 @@ test('database seeder creates a complete demo dataset', function () {
     expect($completedOrder->status)->toBe('completed')
         ->and($completedOrder->certificate_number)->toBe('CAMAR-DEMO-2026-001')
         ->and($completedOrder->certificate_issued_at)->not->toBeNull()
-        ->and($completedOrder->project->owner_id)->toBe($companyBuyer->id)
+        ->and($completedOrder->project->project_code)->toBe('SPE-10-PR-VI-2023-14464')
+        ->and($completedOrder->project->verification_status)->toBe('approved')
         ->and($completedOrder->emissionCalculation->user_id)->toBe($companyBuyer->id);
 });
 
@@ -50,7 +51,7 @@ test('database seeder can be run repeatedly without duplicating demo data', func
         'demo.company@camar.id',
         'demo.personal@camar.id',
     ])->count())->toBe(4)
-        ->and(Project::query()->count())->toBe(4)
+        ->and(Project::query()->count())->toBe(10)
         ->and(EmissionCalculation::query()->count())->toBe(2)
         ->and(Order::query()->count())->toBe(4);
 });

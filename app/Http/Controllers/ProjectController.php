@@ -37,56 +37,47 @@ class ProjectController extends Controller
         }
 
         $search = trim((string) ($validated['search'] ?? ''));
-        $sort = $validated['sort'] ?? 'relevant';
+        $sort = $validated['sort'] ?? 'relevance';
         $category = $validated['category'] ?? null;
+        $category = $category && in_array($category, Project::CATEGORIES, true) ? $category : null;
 
-        // Katalog menampilkan himpunan yang sama dengan rekomendasi:
-        // seluruh proyek eligible (dataset registry + proyek legacy yang
-        // telah dinormalisasi), bukan hanya yang punya stok marketplace.
+        // Katalog menampilkan seluruh proyek yang disetujui, bisa dicari dan
+        // disaring berdasarkan satu kelompok.
         $projects = Project::query()
-            ->eligible()
+            ->approved()
+            ->when($category !== null, fn ($query) => $query->where('category', $category))
             ->when($search !== '', fn ($query) => $query->where(function ($nested) use ($search) {
                 $nested
                     ->where('name', 'like', "%{$search}%")
                     ->orWhere('company_name', 'like', "%{$search}%")
                     ->orWhere('category', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%")
-                    ->orWhere('country', 'like', "%{$search}%");
+                    ->orWhere('location', 'like', "%{$search}%");
             }));
 
         match ($sort) {
-            // Proyek dengan harga terbuka (USD) diurutkan dulu; harga null
-            // (mis. proyek legacy ber-IDR saja) selalu di akhir.
-            'price-low' => $projects->orderByRaw('price_per_ton_usd IS NULL')->orderBy('price_per_ton_usd')->orderByDesc('id'),
-            'price-high' => $projects->orderByRaw('price_per_ton_usd IS NULL')->orderByDesc('price_per_ton_usd')->orderByDesc('id'),
-            'newest' => $projects->orderByDesc('created_at')->orderByDesc('id'),
-            'capacity' => $projects->orderByRaw('eligible_supply IS NULL')->orderByDesc('eligible_supply')->orderByDesc('id'),
+            // Urutkan berdasarkan harga/vintage; proyek tanpa nilai diletakkan di akhir
+            // (orderByRaw 'kolom IS NULL' menghasilkan 0 untuk baris bernilai, 1 untuk NULL).
+            'price-low' => $projects->orderByRaw('price_per_ton IS NULL')->orderBy('price_per_ton')->orderBy('id'),
+            'price-high' => $projects->orderByRaw('price_per_ton IS NULL')->orderByDesc('price_per_ton')->orderByDesc('id'),
+            'vintage' => $projects->orderByRaw('vintage_year IS NULL')->orderByDesc('vintage_year')->orderByDesc('id'),
             default => $projects->latest()->orderByDesc('id'),
         };
 
         $projects = $projects->paginate(9)->withQueryString();
 
-        // Rekomendasi individual (hanya buyer): rule-based filtering -> SAW
-        // -> filter kategori (maksimal 5 per kategori).
+        // Rekomendasi individual (hanya buyer): filter kelompok (constraint,
+        // maksimal 1) lalu SAW biner 2 kriteria (harga + tahun vintage).
         $recommendedProjects = collect();
-        $availableCategories = collect();
+        $availableCategories = Project::query()->approved()->distinct()->orderBy('category')->pluck('category');
         $sawWeights = null;
         $preference = null;
-        $totalEligible = 0;
+        $totalApproved = Project::query()->approved()->count();
 
         if ($user?->isBuyer()) {
             $preference = $user->projectPreference;
-            $eligible = $this->recommendationService->prepare(null)['eligible'];
-            $totalEligible = $eligible->count();
-            $availableCategories = $eligible
-                ->pluck('category')
-                ->filter()
-                ->unique()
-                ->sort()
-                ->values();
             $sawWeights = $this->recommendationService->weightsForUser($user);
             $recommendedProjects = $this->recommendationService
-                ->recommend($user, $emission, SawRecommendationService::DEFAULT_LIMIT, null, $category);
+                ->recommend($user, $emission, SawRecommendationService::DEFAULT_LIMIT, $search !== '' ? $search : null, $category ? [$category] : []);
         }
 
         return view('main_page.projects.projects', compact(
@@ -95,7 +86,7 @@ class ProjectController extends Controller
             'availableCategories',
             'sawWeights',
             'preference',
-            'totalEligible',
+            'totalApproved',
             'user',
             'emission',
             'category',

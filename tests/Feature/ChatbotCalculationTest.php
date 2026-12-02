@@ -31,7 +31,6 @@ function chatbotTestProject(array $attributes = []): Project
         'location' => 'Kalimantan Tengah',
         'duration_months' => 24,
         'price_per_ton' => 150000,
-        'stock_available' => 50,
         'co2_per_year' => 500,
         'description' => 'Proyek hutan uji untuk chatbot.',
         'verification_status' => 'approved',

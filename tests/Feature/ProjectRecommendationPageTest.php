@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\EmissionCalculation;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,70 +23,87 @@ function pageTestProject(array $attributes = []): Project
     return Project::create(array_merge([
         'name' => 'Proyek Uji Halaman',
         'company_name' => 'PT Uji Halaman',
-        'category' => 'Household & Community',
-        'country' => 'Peru',
-        'location' => 'Peru',
-        'standard' => 'Gold Standard',
-        'registry' => 'GOLD',
-        'registry_status' => 'Gold Standard Certified Project',
+        'category' => 'IDTBS-RE',
+        'location' => 'Jawa Barat',
+        'price_per_ton' => 100000,
+        'vintage_year' => 2020,
+        'description' => 'Deskripsi proyek uji halaman.',
         'verification_status' => 'approved',
-        'eligible_supply' => 500,
-        'price_per_ton_usd' => 10,
         'project_code' => 'PGH-'.Str::upper(Str::random(8)),
     ], $attributes));
 }
 
-test('recommendation page shows top five per category with all card fields', function () {
-    $buyer = pageTestBuyer();
-
-    foreach (range(1, 7) as $i) {
-        pageTestProject([
-            'name' => "Proyek Angin Nomor {$i}",
-            'category' => 'Renewable Energy',
-            'price_per_ton_usd' => 9 + $i,
-            'project_code' => 'PGH-WIN-'.$i,
-        ]);
-    }
-    pageTestProject([
-        'name' => 'Proyek Komunitas Air',
-        'category' => 'Household & Community',
-        'project_code' => 'PGH-WTR-1',
+function pageTestEmission(User $buyer): EmissionCalculation
+{
+    return EmissionCalculation::create([
+        'user_id' => $buyer->id,
+        'scope1_kg' => 100,
+        'scope2_kg' => 50,
+        'scope3_kg' => 25,
+        'total_kg' => 175,
+        'total_ton' => 0.175,
+        'estimated_cost' => 26250,
+        'price_per_ton' => 150000,
     ]);
+}
+
+test('recommendation page shows ranked projects with SAW score and metadata', function () {
+    $buyer = pageTestBuyer();
+    pageTestEmission($buyer);
+
+    pageTestProject(['name' => 'Proyek Alpha', 'project_code' => 'REC-ALPHA', 'price_per_ton' => 100000]);
+    pageTestProject(['name' => 'Proyek Beta', 'project_code' => 'REC-BETA', 'price_per_ton' => 90000]);
 
     $this->actingAs($buyer)
-        ->get(route('projects.index', ['category' => 'Renewable Energy']))
+        ->get(route('projects.index'))
         ->assertOk()
         ->assertSee('Rekomendasi Proyek untuk Anda')
-        ->assertSee('Proyek Angin Nomor 1')
-        ->assertSee('ID: PGH-WIN-1', false)
-        ->assertSee('Kategori: Renewable Energy')
-        ->assertSee('Negara: Peru')
-        ->assertSee('Standar: Gold Standard')
-        ->assertSee('Supply:')
-        ->assertSee('SAW 0,')
-        ->assertSee('#1')
-        // Maksimal 5 per kategori + filter kategori dicek pada data view:
-        // katalog di bawah rekomendasi memang menampilkan proyek eligible
-        // lain (termasuk Angin 6-7 dan proyek air), jadi tidak bisa
-        // mengandalkan assertDontSee di seluruh halaman.
+        ->assertSee('Proyek Alpha')
+        ->assertSee('Proyek Beta')
+        ->assertSee('ID: REC-ALPHA', false)
+        ->assertSee('SAW')
         ->assertViewHas('recommendedProjects', function ($projects) {
-            $names = $projects->pluck('name');
+            return $projects->count() === 2 && $projects->first()->saw_rank === 1;
+        });
+});
 
-            return $names->contains('Proyek Angin Nomor 1')
-                && ! $names->contains('Proyek Angin Nomor 6')
-                && ! $names->contains('Proyek Angin Nomor 7')
-                && ! $names->contains('Proyek Komunitas Air');
+test('recommendation panel caps results at the default limit', function () {
+    $buyer = pageTestBuyer();
+    pageTestEmission($buyer);
+
+    foreach (range(1, 8) as $i) {
+        pageTestProject([
+            'name' => "Proyek {$i}",
+            'project_code' => 'REC-'.str_pad((string) $i, 3, '0', STR_PAD_LEFT),
+            'price_per_ton' => 100000 + $i,
+        ]);
+    }
+
+    $this->actingAs($buyer)
+        ->get(route('projects.index'))
+        ->assertOk()
+        ->assertViewHas('recommendedProjects', fn ($projects) => $projects->count() === 6);
+});
+
+test('recommendation panel respects the single kelompok filter', function () {
+    $buyer = pageTestBuyer();
+    pageTestEmission($buyer);
+
+    pageTestProject(['name' => 'Proyek RE', 'category' => 'IDTBS-RE', 'price_per_ton' => 100000]);
+    pageTestProject(['name' => 'Proyek IDTBS', 'category' => 'IDTBS', 'price_per_ton' => 90000]);
+
+    $this->actingAs($buyer)
+        ->get(route('projects.index', ['category' => 'IDTBS']))
+        ->assertOk()
+        ->assertViewHas('recommendedProjects', function ($projects) {
+            return $projects->count() === 1 && $projects->first()->category === 'IDTBS';
         });
 });
 
 test('recommendation page renders without any project images', function () {
     $buyer = pageTestBuyer();
-    pageTestProject([
-        'name' => 'Proyek Tanpa Gambar Halaman',
-        'image' => 'proyek1.jpg',
-        'stock_available' => 50,
-        'price_per_ton' => 150000,
-    ]);
+    pageTestEmission($buyer);
+    pageTestProject(['name' => 'Proyek Tanpa Gambar', 'image' => 'proyek1.jpg']);
 
     $index = $this->actingAs($buyer)->get(route('projects.index'))->getContent();
     $detail = $this->actingAs($buyer)
@@ -93,7 +111,6 @@ test('recommendation page renders without any project images', function () {
         ->getContent();
 
     foreach ([$index, $detail] as $html) {
-        // Tidak ada tag <img> yang mereferensikan gambar proyek/placeholder
         expect($html)->not->toContain('placeholder-project.jpg')
             ->not->toContain('project-card__image')
             ->not->toContain('project-gallery')
@@ -103,21 +120,17 @@ test('recommendation page renders without any project images', function () {
 });
 
 test('guest sees call to action instead of the personalized panel', function () {
-    pageTestProject([
-        'name' => 'Proyek Uji Tamu',
-        'stock_available' => 50,
-        'price_per_ton' => 150000,
-    ]);
+    pageTestProject(['name' => 'Proyek Uji Tamu']);
 
     $this->get(route('projects.index'))
         ->assertOk()
         ->assertSee('Rekomendasi Proyek untuk Anda')
-        ->assertDontSee('Preferensi Kriteria (skala 1–5)')
+        ->assertDontSee('Preferensi Rekomendasi')
         ->assertSee('sebagai buyer untuk melihat rekomendasi')
         ->assertSee('Proyek Uji Tamu');
 });
 
-test('project detail shows the SAW context panel for an eligible buyer project', function () {
+test('buyer sees the SAW context panel on the detail page of an approved project', function () {
     $buyer = pageTestBuyer();
     $project = pageTestProject(['name' => 'Proyek Detail SAW']);
 
@@ -129,29 +142,26 @@ test('project detail shows the SAW context panel for an eligible buyer project',
         ->assertSee('Peringkat #1');
 });
 
-test('project detail hides the SAW context panel for non-eligible projects', function () {
-    $buyer = pageTestBuyer();
-    $project = pageTestProject(['name' => 'Proyek Detail Habis', 'eligible_supply' => 0]);
+test('guest detail page hides the personalized SAW panel', function () {
+    $project = pageTestProject(['name' => 'Proyek Tamu Detail']);
 
-    $this->actingAs($buyer)
-        ->get(route('projects.show', $project->id))
+    $this->get(route('projects.show', $project->id))
         ->assertOk()
         ->assertDontSee('Posisi Proyek Ini untuk Anda');
 });
 
-test('imported dataset style projects show their open USD price on the detail page', function () {
+test('project detail shows IDR price and vintage', function () {
     $buyer = pageTestBuyer();
     $project = pageTestProject([
-        'name' => 'Proyek Harga USD',
-        'price_per_ton' => null,
-        'price_per_ton_usd' => 12.5,
-        'price_source' => 'Gold Standard Marketplace',
-        'stock_available' => 0,
+        'name' => 'Proyek Detail Harga',
+        'price_per_ton' => 120000,
+        'vintage_year' => 2016,
     ]);
 
     $this->actingAs($buyer)
         ->get(route('projects.show', $project->id))
         ->assertOk()
-        ->assertSee('Harga Terbuka per Ton')
-        ->assertSee('Gold Standard Marketplace');
+        ->assertSee('Rp 120.000')
+        ->assertSee('Vintage')
+        ->assertSee('2016');
 });

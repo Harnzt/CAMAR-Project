@@ -67,7 +67,7 @@
                         </button>
                         <button type="button" class="cami-response-btn cami-menu-item" data-cami-payload="bandingkan dua proyek karbon">
                             <i class="fa-solid fa-code-compare" aria-hidden="true"></i>
-                            <span><strong>Bandingkan proyek</strong><small>Harga, stok, lokasi, dan dampak</small></span>
+                            <span><strong>Bandingkan proyek</strong><small>Harga, vintage, lokasi, dan dampak</small></span>
                         </button>
                         <button type="button" class="cami-response-btn cami-menu-item" data-cami-payload="buatkan rencana pengurangan emisi saya">
                             <i class="fa-solid fa-list-check" aria-hidden="true"></i>
