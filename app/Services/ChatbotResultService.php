@@ -138,7 +138,6 @@ class ChatbotResultService
                 'company_name' => $project->company_name,
                 'category' => $project->category,
                 'location' => $project->location,
-                'standard' => $project->standard,
                 'verified_year' => $project->verified_year,
                 'project_code' => $project->project_code,
                 'vintage_year' => $project->vintage_year,

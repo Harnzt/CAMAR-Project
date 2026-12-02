@@ -178,7 +178,7 @@ test('owner can view a certificate and non-owners or unpaid orders are rejected'
         'account_category' => 'personal',
         'status' => 'verified',
     ]);
-    $project = createBuyerDashboardProject(['standard' => 'VCS + CCB Gold']);
+    $project = createBuyerDashboardProject();
 
     $certificateOrder = createBuyerDashboardOrder($owner, $project, [
         'order_number' => 'ORDER-CERT-1',

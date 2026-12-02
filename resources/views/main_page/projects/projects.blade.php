@@ -194,7 +194,6 @@
                                             <span>
                                                 Lokasi: {{ $project->location ?? '-' }}
                                             </span>
-                                            <span>Standar: {{ $project->standard ?? '-' }}</span>
                                             <span>Vintage: {{ $project->vintage_year ?? '-' }}</span>
                                         </div>
 
@@ -315,9 +314,6 @@
                                                 <span class="project-duration">-</span>
                                             @endif
                                         </div>
-                                        @if($project->standard)
-                                            <span class="project-card__standard">{{ $project->standard }}</span>
-                                        @endif
                                     </div>
 
                                     <div class="project-card__meta">

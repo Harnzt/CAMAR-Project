@@ -244,10 +244,6 @@
                 <span>Tanggal Terbit</span>
                 <strong>{{ $order->certificate_issued_at?->format('d M Y') ?? '-' }}</strong>
             </div>
-            <div class="item">
-                <span>Standar Proyek</span>
-                <strong>{{ $order->project?->standard ?? '-' }}</strong>
-            </div>
         </section>
 
         <footer class="footer">

@@ -13,6 +13,24 @@
     <h2 style="font-weight:700; margin-bottom:4px;">Keranjang Belanja</h2>
     <p style="color:#666; margin-bottom:32px;">Kredit karbon yang akan kamu beli</p>
 
+    {{-- Banner checkout tertunda: user bisa melanjutkan pembayaran yang belum selesai --}}
+    @if(session('pending_transaction_ids'))
+        <div style="
+            background:#fff7ed; border:1px solid #fdba74; border-radius:12px;
+            padding:14px 18px; margin-bottom:20px;
+            display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+        ">
+            <span style="font-size:.85rem; color:#9a3412; font-weight:600;">
+                ⏳ Kamu masih punya pembayaran yang belum diselesaikan.
+            </span>
+            <a href="{{ route('orders.checkout.confirm') }}" style="
+                font-size:.82rem; font-weight:700; color:#fff; text-decoration:none;
+                background:linear-gradient(135deg,#1a6b3c,#2d9c5f);
+                padding:8px 16px; border-radius:8px;
+            ">Lanjut Bayar →</a>
+        </div>
+    @endif
+
     @if(empty($cart))
         {{-- ── EMPTY STATE ── --}}
         <div style="text-align:center; padding:80px 20px; background:#fff; border-radius:16px; border:1px solid #e2e8f0;">

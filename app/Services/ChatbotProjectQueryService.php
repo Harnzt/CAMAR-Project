@@ -103,7 +103,6 @@ class ChatbotProjectQueryService
                         'location' => $project->location,
                         'price_per_ton' => (float) $project->price_per_ton,
                         'vintage_year' => $project->vintage_year,
-                        'standard' => $project->standard,
                         'verified_year' => $project->verified_year,
                         'reasons' => [$this->catalogReason($mode, $project)],
                         'purchase_disclosure' => $this->purchaseDisclosureService
@@ -204,7 +203,6 @@ class ChatbotProjectQueryService
             'location' => $project->location,
             'price_per_ton' => (float) $project->price_per_ton,
             'vintage_year' => $project->vintage_year,
-            'standard' => $project->standard,
             'verified_year' => $project->verified_year,
             'required_ton' => $requiredTon,
             'total_offset_cost' => round($requiredTon * (float) $project->price_per_ton, 2),

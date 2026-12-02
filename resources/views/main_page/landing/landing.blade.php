@@ -147,10 +147,6 @@
                                 <p class="project-card__description">{{ $project->description }}</p>
                                 
                                 <div class="project-card__meta">
-                                    <div class="project-duration-wrapper">
-                                        <span class="duration-icon">📅</span>
-                                        <span class="project-duration">{{ $project->duration_months ?? '0' }} Bulan</span>
-                                    </div>
                                     <span class="project-card__capacity">Vintage: {{ $project->vintage_year ?? '-' }}</span>
                                 </div>
 
@@ -322,10 +318,6 @@
                             <p class="project-card__description">{{ Str::limit($item->description, 100) }}</p>
 
                             <div class="project-card__meta">
-                                <div class="project-duration-wrapper">
-                                    <span class="duration-icon">📅</span>
-                                    <span class="project-duration">{{ $item->duration_months ?? '0' }} Bulan</span>
-                                </div>
                                 <span class="project-card__capacity">Vintage: {{ $item->vintage_year ?? '-' }}</span>
                             </div>
                             

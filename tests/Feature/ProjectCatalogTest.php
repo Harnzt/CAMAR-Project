@@ -164,6 +164,25 @@ test('project detail shows a price notice when price is unavailable', function (
         ->assertDontSee('id="addToCartBtn"', false);
 });
 
+test('project detail shows verified emission reduction and SRN PPI registry without standard', function () {
+    $buyer = createCatalogTestBuyer();
+    $project = createCatalogTestProject([
+        'name' => 'Proyek Dampak Uji',
+        'registry' => 'SRN PPI',
+        'verified_emission_reduction' => 12345,
+    ]);
+
+    $this->actingAs($buyer)
+        ->get(route('projects.show', $project->id))
+        ->assertOk()
+        ->assertSee('Pengurangan Emisi Terverifikasi')
+        ->assertSee('12.345', false)
+        ->assertSee('SRN PPI')
+        ->assertDontSee('Kredit diterbitkan')
+        ->assertDontSee('Kredit tersisa')
+        ->assertDontSee('Standar:');
+});
+
 test('buyer sees personalized SAW recommendations with binary criteria toggles', function () {
     $buyer = createCatalogTestBuyer();
     EmissionCalculation::create([

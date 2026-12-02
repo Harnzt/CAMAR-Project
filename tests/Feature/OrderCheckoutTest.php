@@ -5,6 +5,7 @@ use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
 
@@ -85,10 +86,14 @@ function createCheckoutOrder(User $buyer, Project $project, array $attributes = 
     ], $attributes));
 }
 
-test('web checkout creates a paid order', function () {
+test('web checkout creates a pending order and redirects to the payment page', function () {
     $buyer = createCheckoutBuyer();
     $project = createCheckoutProject();
     createCheckoutCalculation($buyer);
+
+    Http::fake([
+        'app.sandbox.midtrans.com/*' => Http::response(['token' => 'fake-snap-token'], 201),
+    ]);
 
     $this->actingAs($buyer)
         ->postJson(route('orders.store'), [
@@ -98,21 +103,50 @@ test('web checkout creates a paid order', function () {
             ]],
         ])
         ->assertOk()
-        ->assertJson(['success' => true]);
+        ->assertJson(['success' => true, 'redirect_url' => route('orders.checkout.confirm')]);
 
     $order = Order::query()->firstOrFail();
 
-    expect($order->status)->toBe('paid')
-        ->and($order->payment_method)->toBe('simulasi')
+    expect($order->status)->toBe('pending')
+        ->and($order->payment_method)->toBe('midtrans')
+        ->and($order->status_updated_at)->toBeNull()
         ->and((int) $order->quantity)->toBe(2)
         ->and((float) $order->subtotal)->toBe(200000.0)
         ->and((float) $order->tax)->toBe(22000.0)
-        ->and((float) $order->total_price)->toBe(222000.0);
+        ->and((float) $order->total_price)->toBe(222000.0)
+        ->and(session('pending_transaction_ids'))->toBe([$order->id]);
 
-    $redirectUrl = route('orders.success.multi', ['ids' => $order->id]);
+    // Halaman konfirmasi menampilkan ringkasan + token Snap dari Midtrans,
+    // tanpa menampilkan gambar proyek (sesuai keputusan desain).
+    $this->actingAs($buyer)
+        ->get(route('orders.checkout.confirm'))
+        ->assertOk()
+        ->assertSee('Konfirmasi Pembayaran')
+        ->assertSee($project->name)
+        ->assertSee('fake-snap-token')
+        ->assertDontSee('item-img');
+
+    // Refresh halaman konfirmasi memakai token dari session (API Midtrans tidak dipanggil ulang).
+    Http::fake([
+        'app.sandbox.midtrans.com/*' => Http::response(['token' => 'other-token'], 201),
+    ]);
 
     $this->actingAs($buyer)
-        ->get($redirectUrl)
+        ->get(route('orders.checkout.confirm'))
+        ->assertOk()
+        ->assertSee('fake-snap-token')
+        ->assertDontSee('other-token');
+
+    // Selesaikan pembayaran via callback finish (dipanggil Snap setelah popup sukses).
+    $this->actingAs($buyer)
+        ->get(route('orders.midtrans.finish'))
+        ->assertRedirect(route('orders.success.multi', ['ids' => $order->id]));
+
+    expect($order->fresh()->status)->toBe('paid')
+        ->and(session('pending_transaction_ids'))->toBeNull();
+
+    $this->actingAs($buyer)
+        ->get(route('orders.success.multi', ['ids' => $order->id]))
         ->assertOk()
         ->assertSee('Pembayaran Berhasil');
 });
@@ -236,6 +270,63 @@ test('success page rejects orders that are not paid yet', function () {
     $this->actingAs($buyer)
         ->get(route('orders.success.multi', ['ids' => $order->id]))
         ->assertRedirect(route('orders.index'));
+});
+
+test('checkout confirm page falls back to manual form when snap token unavailable', function () {
+    $buyer = createCheckoutBuyer('buyer-snap-fail@example.test');
+    $project = createCheckoutProject();
+    createCheckoutCalculation($buyer);
+
+    Http::fake([
+        'app.sandbox.midtrans.com/*' => Http::response(['message' => 'internal error'], 500),
+    ]);
+
+    $this->actingAs($buyer)
+        ->postJson(route('orders.store'), [
+            'items' => [
+                ['project_id' => $project->id, 'quantity' => 1],
+            ],
+        ])
+        ->assertOk();
+
+    $this->actingAs($buyer)
+        ->get(route('orders.checkout.confirm'))
+        ->assertOk()
+        ->assertSee('Konfirmasi Pembayaran')
+        ->assertSee('Token Midtrans kosong');
+});
+
+test('checkout confirm page redirects to cart when there is no pending session', function () {
+    $buyer = createCheckoutBuyer('buyer-no-session@example.test');
+
+    $this->actingAs($buyer)
+        ->get(route('orders.checkout.confirm'))
+        ->assertRedirect(route('cart.index'));
+});
+
+test('checkout confirm page redirects to success when orders are already paid', function () {
+    $buyer = createCheckoutBuyer('buyer-reload-paid@example.test');
+    $project = createCheckoutProject();
+    $order = createCheckoutOrder($buyer, $project, ['status' => 'paid']);
+
+    $this->actingAs($buyer)
+        ->withSession(['pending_transaction_ids' => [$order->id]])
+        ->get(route('orders.checkout.confirm'))
+        ->assertRedirect(route('orders.success.multi', ['ids' => $order->id]));
+});
+
+test('midtrans error keeps the pending session so the buyer can retry', function () {
+    $buyer = createCheckoutBuyer('buyer-midtrans-error@example.test');
+    $project = createCheckoutProject();
+    $order = createCheckoutOrder($buyer, $project);
+
+    $this->actingAs($buyer)
+        ->withSession(['pending_transaction_ids' => [$order->id]])
+        ->get(route('orders.midtrans.error'))
+        ->assertRedirect(route('orders.checkout.confirm'));
+
+    expect($order->fresh()->status)->toBe('pending')
+        ->and(session('pending_transaction_ids'))->toBe([$order->id]);
 });
 
 test('midtrans finish is idempotent and only pays once', function () {
@@ -375,18 +466,10 @@ test('super admin cannot move a paid order back to pending', function () {
     $buyer = createCheckoutBuyer('buyer-admin-backward@example.test');
     $project = createCheckoutProject();
     $admin = createCheckoutAdmin('super_admin');
-    createCheckoutCalculation($buyer);
-
-    $this->actingAs($buyer)
-        ->postJson(route('orders.store'), [
-            'items' => [[
-                'project_id' => $project->id,
-                'quantity' => 2,
-            ]],
-        ])
-        ->assertOk();
-
-    $order = Order::query()->firstOrFail();
+    $order = createCheckoutOrder($buyer, $project, [
+        'status' => 'paid',
+        'quantity' => 2,
+    ]);
 
     $this->actingAs($admin)
         ->from(route('admin.transactions.index'))

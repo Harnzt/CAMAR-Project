@@ -115,16 +115,15 @@ class ChatbotInformationService
             .'Pengelola: '.($project->company_name ?: 'belum dicantumkan')."\n"
             .'Kategori: '.($project->category ?: 'belum dicantumkan')."\n"
             .'Lokasi: '.($project->location ?: 'belum dicantumkan')."\n"
-            .'Harga: Rp '.$this->formatDecimal((float) $project->price_per_ton, 0)." per ton\n"
-            .'Standar tercatat: '.($project->standard ?: 'belum dicantumkan');
+            .'Harga: Rp '.$this->formatDecimal((float) $project->price_per_ton, 0).' per ton';
 
         if ($project->verified_year) {
             $text .= "\nTahun verifikasi tercatat: {$project->verified_year}";
         }
 
-        if ($project->duration_months) {
-            $text .= "\nDurasi proyek: {$project->duration_months} bulan";
-        }
+        // if ($project->duration_months) {
+        //     $text .= "\nDurasi proyek: {$project->duration_months} bulan";
+        // }
 
         if ($project->area_ha) {
             $text .= "\nLuas area: ".$this->formatDecimal((float) $project->area_ha, 0).' hektare';
@@ -169,7 +168,6 @@ class ChatbotInformationService
             );
         }
 
-        $standard = $project->standard ?: 'belum dicantumkan';
         $reviewStatus = $project->verification_status === 'approved'
             ? 'disetujui dalam peninjauan internal CAMAR'
             : 'belum disetujui dalam peninjauan internal CAMAR';
@@ -177,10 +175,7 @@ class ChatbotInformationService
             ? ' Tahun verifikasi yang tercatat: '.$project->verified_year.'.'
             : ' Tahun verifikasi belum dicantumkan.';
 
-        $text = "Status {$project->name}: {$reviewStatus}. Standar yang tercatat: {$standard}.{$year} ";
-        if ($project->standard) {
-            $text .= 'Nama standar pada data proyek merupakan metadata proyek dan belum cukup sebagai bukti sertifikat. ';
-        }
+        $text = "Status {$project->name}: {$reviewStatus}.{$year} ";
         $text .= 'CAMAR saat ini belum menyediakan nomor, dokumen, atau tautan registri sertifikasi khusus proyek ini kepada Cami, sehingga bukti sertifikasinya belum dapat dikonfirmasi melalui chatbot. Periksa halaman detail proyek atau minta dokumen kepada pengelola.';
 
         return [
@@ -190,7 +185,6 @@ class ChatbotInformationService
                 'project_id' => $project->id,
                 'project_name' => $project->name,
                 'review_status' => $project->verification_status,
-                'standard' => $project->standard,
                 'verified_year' => $project->verified_year,
                 'evidence_available' => false,
                 'url' => route('projects.show', $project->id),
@@ -820,7 +814,6 @@ class ChatbotInformationService
             'category' => $project->category,
             'location' => $project->location,
             'price_per_ton' => (float) $project->price_per_ton,
-            'standard' => $project->standard,
             'verified_year' => $project->verified_year,
             'duration_months' => $project->duration_months,
             'area_ha' => $project->area_ha,

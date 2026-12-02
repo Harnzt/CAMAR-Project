@@ -72,7 +72,6 @@ test('Rasa verification request preserves the distinction between approval and e
         'custom' => [
             'type' => 'project_verification_result',
             'review_status' => 'approved',
-            'standard' => 'Verra VCS',
             'evidence_available' => false,
         ],
     ]);
@@ -83,7 +82,6 @@ test('Rasa verification request preserves the distinction between approval and e
     ])->assertOk()
         ->assertJsonPath('data.0.custom.type', 'project_verification_result')
         ->assertJsonPath('data.0.custom.review_status', 'approved')
-        ->assertJsonPath('data.0.custom.standard', 'Verra VCS')
         ->assertJsonPath('data.0.custom.evidence_available', false);
 });
 

@@ -37,8 +37,7 @@
                     <span class="project-category">{{ $project->category }}</span>
                 </div>
                 <div class="project-hero__meta">
-                    <span>Standar: {{ $project->standard ?? '-' }}</span>
-                    <span>Registri: {{ $project->registry_status ?? 'CAMAR' }}</span>
+                    <span>Registri: {{ $project->registry ?? 'SRN PPI' }}</span>
                     <span>Vintage: {{ $project->vintage_year ?? '-' }}</span>
                     <span>Region: {{ $project->region ?? $project->location ?? '-' }}</span>
                 </div>
@@ -61,7 +60,7 @@
                         </div>
 
                         <div class="tab-pane" id="metodologi">
-                            <h3>Standar & Verifikasi</h3>
+                            <h3>Verifikasi</h3>
                             <p>{{ $project->methodology ?? 'Proyek ini diverifikasi menggunakan standar komoditas karbon nasional dengan transparansi penuh.' }}</p>
                             @if($project->certifications)
                                 <p class="project-certifications">Sertifikasi tercatat: {{ $project->certifications }}</p>
@@ -72,9 +71,7 @@
                             <h3>Contribusi Keberlanjutan</h3>
                             <p>Mereduksi emisi CO₂e sekaligus mengalokasikan pendanaan langsung untuk pemberdayaan masyarakat sekitar tapak proyek.</p>
                             <ul class="project-credit-facts">
-                                <li>Kredit diterbitkan: {{ number_format($project->credits_issued ?? 0) }} ton CO₂e</li>
-                                <li>Kredit sudah di-retire: {{ number_format($project->credits_retired ?? 0) }} ton CO₂e</li>
-                                <li>Kredit tersisa di registry: {{ number_format($project->credits_remaining ?? 0) }} ton CO₂e</li>
+                                <li>Pengurangan Emisi Terverifikasi: {{ number_format($project->verified_emission_reduction ?? 0, 0, ',', '.') }} ton CO₂e</li>
                                 <li>Tahun vintage: {{ $project->vintage_year ?? '-' }} (umur {{ number_format($project->age, 1) }} tahun)</li>
                             </ul>
                         </div>
@@ -127,22 +124,8 @@
 
                 <div class="pc-meta">
                     <div class="pc-meta-row">
-                        <span class="key">Durasi Proyek</span>
-                        <span class="val">
-                            @if($project->duration_months)
-                                {{ $project->duration_months }} Bulan
-                            @else
-                                Menurut catatan registry
-                            @endif
-                        </span>
-                    </div>
-                    <div class="pc-meta-row">
                         <span class="key">Kategori</span>
                         <span class="val">{{ $project->category }}</span>
-                    </div>
-                    <div class="pc-meta-row">
-                        <span class="key">Standar</span>
-                        <span class="val">{{ $project->standard ?? '-' }}</span>
                     </div>
                     @if($project->project_code)
                         <div class="pc-meta-row">

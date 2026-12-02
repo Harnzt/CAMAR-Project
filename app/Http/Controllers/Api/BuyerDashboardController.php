@@ -37,7 +37,6 @@ class BuyerDashboardController extends Controller
                 'recommendation_reasons' => $project->saw_reasons ?? null,
                 'vintage_year' => $project->vintage_year,
                 'age_years' => $project->age,
-                'standard' => $project->standard,
             ])
             ->values();
 

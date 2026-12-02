@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\EmissionCalculation;
+use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\UserProjectPreference;
@@ -87,4 +89,47 @@ test('guest landing shows no Smart Matching recommendations', function () {
     $this->get(route('home'))
         ->assertOk()
         ->assertDontSee('Smart Matching');
+});
+
+test('buyer landing impact snapshot reflects real offset from paid orders', function () {
+    $buyer = landingTestBuyer();
+
+    // Emisi terakhir buyer: 1000 kg (1 ton).
+    EmissionCalculation::create([
+        'user_id' => $buyer->id,
+        'calculation_mode' => 'personal',
+        'total_kg' => 1000,
+        'total_ton' => 1.0,
+    ]);
+
+    $project = landingTestProject(['price_per_ton' => 100000]);
+    Order::create([
+        'user_id' => $buyer->id,
+        'project_id' => $project->id,
+        'order_number' => 'IMPACT-TEST-001',
+        'quantity' => 2,
+        'subtotal' => 200000,
+        'tax' => 22000,
+        'total_price' => 222000,
+        'payment_method' => 'simulasi',
+        'buyer_name' => $buyer->name,
+        'buyer_email' => $buyer->email,
+        'status' => 'paid',
+    ]);
+
+    // 2 ton offset -> 2000 kg; pohon = ceil(2000/21.77) = 92; offset 100%.
+    $response = $this->actingAs($buyer)->get(route('home'));
+
+    $response->assertOk()
+        ->assertSee('Progress Offset')
+        ->assertSee('2,000.0', false);
+});
+
+test('buyer without emissions still sees zero impact snapshot on landing', function () {
+    $buyer = landingTestBuyer();
+
+    $this->actingAs($buyer)
+        ->get(route('home'))
+        ->assertOk()
+        ->assertSee('Impact Anda');
 });

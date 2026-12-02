@@ -78,13 +78,11 @@
                             @php
                                 $isObj  = is_object($tx);
                                 $pName  = $isObj ? ($tx->name ?? ($tx->project->name ?? 'Proyek Karbon')) : ($tx['name'] ?? 'Proyek Karbon');
-                                $pImg   = $isObj ? ($tx->image ?? ($tx->project->image ?? 'default.jpg')) : ($tx['image'] ?? 'default.jpg');
                                 $pPrice = $isObj ? ($tx->price_per_ton ?? ($tx->price ?? 0)) : ($tx['price_per_ton'] ?? ($tx['price'] ?? 0));
                                 $pQty   = $isObj ? ($tx->quantity ?? 1) : ($tx['quantity'] ?? 1);
                                 $pTotal = $isObj ? ($tx->total ?? ($tx->total_price ?? ($pPrice * $pQty))) : ($tx['total'] ?? ($pPrice * $pQty));
                             @endphp
                             <div class="order-item">
-                                <img src="{{ asset('images/' . $pImg) }}" alt="{{ $pName }}" class="item-img" onerror="this.src='https://placehold.co/72x68/1a6b3c/white?text=🌿'">
                                 <div class="item-info">
                                     <p class="item-name">{{ $pName }}</p>
                                     <p class="item-meta">Rp {{ number_format($pPrice, 0, ',', '.') }} / ton CO₂</p>
@@ -97,7 +95,6 @@
                         @empty
                             @foreach(session('cart', []) as $id => $item)
                                 <div class="order-item">
-                                    <img src="{{ asset('images/' . ($item['image'] ?? 'default.jpg')) }}" alt="{{ $item['name'] ?? 'Proyek' }}" class="item-img" onerror="this.src='https://placehold.co/72x68/1a6b3c/white?text=🌿'">
                                     <div class="item-info">
                                         <p class="item-name">{{ $item['name'] ?? 'Proyek Karbon' }}</p>
                                         <p class="item-meta">Rp {{ number_format(($item['price'] ?? 0), 0, ',', '.') }} / ton CO₂</p>

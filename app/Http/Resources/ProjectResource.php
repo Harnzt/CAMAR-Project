@@ -26,7 +26,6 @@ class ProjectResource extends JsonResource
             'company_name' => $this->company_name,
             'location' => $this->location,
             'category' => $this->category,
-            'standard' => $this->standard,
             'duration_months' => $this->duration_months === null ? null : (int) $this->duration_months,
             'estimated_credits' => (int) ($this->co2_per_year ?? 0),
             'verification_status' => $this->verification_status,

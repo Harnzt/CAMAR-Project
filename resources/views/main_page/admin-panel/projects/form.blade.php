@@ -23,14 +23,13 @@
                 </select>
             </label>
             <label>Lokasi<input name="location" value="{{ old('location', $project->location) }}" required maxlength="255"></label>
-            <label>Standar sertifikasi<input name="standard" value="{{ old('standard', $project->standard) }}" maxlength="255"></label>
-            <label>Durasi (bulan)<input type="number" name="duration_months" value="{{ old('duration_months', $project->duration_months) }}" min="1"></label>
             <label>Tahun vintage<input type="number" name="vintage_year" value="{{ old('vintage_year', $project->vintage_year) }}" min="1900" max="{{ now()->year }}"></label>
             <label>Harga per ton (Rp)<input type="number" name="price_per_ton" value="{{ old('price_per_ton', $project->price_per_ton) }}" min="0" step="0.01" required></label>
             <label>Luas area (ha)<input type="number" name="area_ha" value="{{ old('area_ha', $project->area_ha) }}" min="0"></label>
             <label>Reduksi CO₂ per tahun (ton)<input type="number" name="co2_per_year" value="{{ old('co2_per_year', $project->co2_per_year) }}" min="0"></label>
             <label>Keluarga terdampak<input type="number" name="families_impacted" value="{{ old('families_impacted', $project->families_impacted) }}" min="0"></label>
             <label>Tahun verifikasi<input type="number" name="verified_year" value="{{ old('verified_year', $project->verified_year) }}" min="1900" max="{{ now()->year }}"></label>
+            <label>Pengurangan emisi terverifikasi (ton)<input type="number" name="verified_emission_reduction" value="{{ old('verified_emission_reduction', $project->verified_emission_reduction ?? 0) }}" min="0"></label>
             <label class="form-wide">Deskripsi<textarea name="description" rows="5" required>{{ old('description', $project->description) }}</textarea></label>
             <label class="form-wide">Metodologi<textarea name="methodology" rows="5">{{ old('methodology', $project->methodology) }}</textarea></label>
             <label class="form-wide">Gambar proyek<input type="file" name="image" accept="image/jpeg,image/png,image/webp">@if($project->image)<small>Gambar saat ini: {{ $project->image }}</small>@endif</label>

@@ -22,8 +22,8 @@ class OrderController extends Controller
     ) {}
 
     /* ═══════════════════════════════════════════════════════════
-     |  STORE — Membuat order dan langsung menandainya paid
-     |  (mode prototipe: pembayaran disimulasikan)
+     |  STORE — Membuat order (pending) lalu ke halaman pembayaran
+     |  Midtrans Snap; fallback konfirmasi manual bila token gagal.
      ═══════════════════════════════════════════════════════════ */
     public function store(StoreOrderRequest $request)
     {
@@ -48,7 +48,10 @@ class OrderController extends Controller
         }
 
         try {
-            $orders = $this->orders->createOrders($user, $calculation, $items);
+            $orders = $this->orders->createOrders($user, $calculation, $items, [
+                'status' => 'pending',
+                'payment_method' => 'midtrans',
+            ]);
         } catch (ModelNotFoundException) {
             return response()->json([
                 'success' => false,
@@ -76,12 +79,16 @@ class OrderController extends Controller
             session()->put('cart', $cart);
         }
 
-        session()->forget('pending_transaction_ids');
+        // Simpan id pesanan agar halaman konfirmasi (Midtrans Snap) tahu
+        // pesanan mana yang sedang dibayar. Token Snap lama (jika ada)
+        // dihapus karena checkout ini merupakan transaksi baru.
+        session()->forget('midtrans_snap_token');
+        session()->put('pending_transaction_ids', $orders->pluck('id')->all());
 
         return response()->json([
             'success' => true,
-            'message' => 'Pesanan berhasil dibuat!',
-            'redirect_url' => route('orders.success.multi', ['ids' => $orders->pluck('id')->implode(',')]),
+            'message' => 'Pesanan berhasil dibuat. Silakan lanjutkan pembayaran.',
+            'redirect_url' => route('orders.checkout.confirm'),
         ]);
     }
 
@@ -127,16 +134,27 @@ class OrderController extends Controller
             ];
         }
 
-        // Generate Midtrans Snap Token secara dinamis menggunakan gabungan ID order
-        $snapToken = null;
-        try {
-            /** @var User $user */
-            $user = Auth::user();
-            // Gunakan order_number dari item pertama sebagai referensi pengenal utama di dashboard Midtrans
-            $midtransOrderId = $orders->first()->order_number;
-            $snapToken = $this->getMidtransSnapToken($midtransOrderId, (int) $grandTotal, $itemDetails, $user);
-        } catch (\Exception $e) {
-            \Log::error('Midtrans snap token error: '.$e->getMessage());
+        // Token Snap di-cache di session agar refresh halaman tidak memicu
+        // error "order_id sudah ada" dari API Midtrans.
+        $snapToken = session('midtrans_snap_token');
+
+        if (! is_string($snapToken) || $snapToken === '') {
+            $snapToken = null;
+
+            try {
+                /** @var User $user */
+                $user = Auth::user();
+                // Gunakan order_number dari item pertama sebagai referensi pengenal utama di dashboard Midtrans
+                $midtransOrderId = $orders->first()->order_number;
+                $snapToken = $this->getMidtransSnapToken($midtransOrderId, (int) $grandTotal, $itemDetails, $user);
+
+                if (is_string($snapToken) && $snapToken !== '') {
+                    session()->put('midtrans_snap_token', $snapToken);
+                }
+            } catch (\Exception $e) {
+                \Log::error('Midtrans snap token error: '.$e->getMessage());
+                $snapToken = null;
+            }
         }
 
         // Mapping ke array agar blade view yang lama tidak crash
@@ -144,7 +162,6 @@ class OrderController extends Controller
             return [
                 'id' => $ord->id,
                 'name' => $ord->project->name ?? 'Proyek',
-                'image' => $ord->project->image ?? 'placeholder.jpg',
                 'category' => $ord->project->category ?? '-',
                 'quantity' => $ord->quantity,
                 'price_per_ton' => $ord->project->price_per_ton ?? $ord->total_price,
@@ -218,7 +235,7 @@ class OrderController extends Controller
                 ]);
         });
 
-        session()->forget('pending_transaction_ids');
+        session()->forget(['pending_transaction_ids', 'midtrans_snap_token']);
 
         $order = Order::query()
             ->whereIn('id', $ids)
@@ -392,7 +409,7 @@ class OrderController extends Controller
             return redirect()->route('orders.index')->with('error', 'Gagal menyelesaikan pembayaran.');
         }
 
-        session()->forget('pending_transaction_ids');
+        session()->forget(['pending_transaction_ids', 'midtrans_snap_token']);
 
         if ($paidIds !== []) {
             return redirect()->route('orders.success.multi', ['ids' => implode(',', $paidIds)])
@@ -405,6 +422,14 @@ class OrderController extends Controller
 
     public function midtransError(Request $request)
     {
+        // Order masih pending — beri kesempatan user mencoba lagi dari halaman
+        // konfirmasi (token Snap lama masih bisa dipakai selama transaksi
+        // di Midtrans belum expire/cancel).
+        if (session()->has('pending_transaction_ids')) {
+            return redirect()->route('orders.checkout.confirm')
+                ->with('error', 'Pembayaran dibatalkan atau gagal. Silakan coba lagi.');
+        }
+
         return redirect()->route('orders.index')->with('error', 'Pembayaran dibatalkan atau gagal.');
     }
 

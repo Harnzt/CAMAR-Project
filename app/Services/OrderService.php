@@ -21,7 +21,7 @@ class OrderService
      * Semua proyek disetujui dianggap dapat dibeli (tanpa pembatasan stok).
      *
      * @param  array<int, array{project_id: int|string, quantity: int|string}>  $items
-     * @param  array{buyer_phone?: string|null}  $options
+     * @param  array{buyer_phone?: string|null, status?: string, payment_method?: string|null}  $options
      * @return Collection<int, Order>
      *
      * @throws InvalidArgumentException ketika jumlah pesanan tidak valid.
@@ -32,7 +32,10 @@ class OrderService
         array $items,
         array $options = [],
     ): Collection {
-        return DB::transaction(function () use ($user, $calculation, $items, $options): Collection {
+        $status = $options['status'] ?? 'paid';
+        $paymentMethod = $options['payment_method'] ?? 'simulasi';
+
+        return DB::transaction(function () use ($user, $calculation, $items, $options, $status, $paymentMethod): Collection {
             $items = array_values($items);
 
             $requestedIds = array_values(array_unique(
@@ -89,9 +92,9 @@ class OrderService
                     'buyer_name' => $user->name,
                     'buyer_email' => $user->email,
                     'buyer_phone' => $options['buyer_phone'] ?? $user->phone ?? '-',
-                    'status' => 'paid',
-                    'status_updated_at' => now(),
-                    'payment_method' => 'simulasi',
+                    'status' => $status,
+                    'status_updated_at' => $status === 'pending' ? null : now(),
+                    'payment_method' => $paymentMethod,
                 ]);
 
                 $orderIds[] = $order->id;

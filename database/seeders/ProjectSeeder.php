@@ -34,13 +34,15 @@ class ProjectSeeder extends Seeder
             'price_per_ton' => $p['price_per_ton'],
             'vintage_year' => $p['vintage_year'],
             'description' => $p['description'],
+            'registry' => 'SRN PPI',
+            'verified_emission_reduction' => 0,
             'verification_status' => 'approved',
         ], $this->projects());
 
         Project::query()->upsert(
             $rows,
             ['project_code'],
-            ['name', 'company_name', 'location', 'category', 'price_per_ton', 'vintage_year', 'description', 'verification_status'],
+            ['name', 'company_name', 'location', 'category', 'price_per_ton', 'vintage_year', 'description', 'registry', 'verified_emission_reduction', 'verification_status'],
         );
     }
 

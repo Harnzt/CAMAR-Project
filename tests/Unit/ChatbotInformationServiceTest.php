@@ -98,7 +98,6 @@ function informationServiceProject(): Project
         'category' => 'IDTBS-RE',
         'location' => 'Riau, Indonesia',
         'country' => 'Indonesia',
-        'standard' => 'Verra VCS',
         'verified_year' => 2025,
         'verification_status' => 'approved',
         'price_per_ton' => 255000,
@@ -149,7 +148,6 @@ test('it returns current project information without overstating certification',
     expect($information['custom']['project']['location'])->toBe('Riau, Indonesia')
         ->and($information['custom']['project']['price_per_ton'])->toBe(255000.0)
         ->and($verification['custom']['review_status'])->toBe('approved')
-        ->and($verification['custom']['standard'])->toBe('Verra VCS')
         ->and($verification['custom']['evidence_available'])->toBeFalse()
         ->and($verification['text'])->toContain('belum dapat dikonfirmasi');
 });
@@ -268,7 +266,6 @@ test('it compares two projects using current project records', function () {
         'company_name' => 'Mitra Hutan',
         'category' => 'Forestry',
         'location' => 'Kalimantan, Indonesia',
-        'standard' => 'Gold Standard',
         'verification_status' => 'approved',
         'price_per_ton' => 210000,
     ]);

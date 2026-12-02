@@ -533,7 +533,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const projectFacts = [
                     project.standard ? `Standar: ${project.standard}${project.verified_year ? ` (${project.verified_year})` : ''}` : null,
-                    Number(project.duration_months) > 0 ? `Durasi: ${Number(project.duration_months).toLocaleString('id-ID')} bulan` : null,
+                    // Number(project.duration_months) > 0 ? `Durasi: ${Number(project.duration_months).toLocaleString('id-ID')} bulan` : null,
                     Number(project.area_ha) > 0 ? `Area: ${Number(project.area_ha).toLocaleString('id-ID')} ha` : null,
                     Number(project.co2_per_year) > 0 ? `Dampak: ${Number(project.co2_per_year).toLocaleString('id-ID')} ton CO2e/tahun` : null,
                     Number(project.families_impacted) > 0 ? `${Number(project.families_impacted).toLocaleString('id-ID')} keluarga terdampak` : null,
