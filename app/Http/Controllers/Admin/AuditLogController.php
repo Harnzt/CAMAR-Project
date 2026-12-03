@@ -3,46 +3,119 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\FilterAuditLogRequest;
 use App\Models\AdminActivityLog;
 use App\Models\User;
-use Illuminate\Http\Request;
+use App\Services\AdminAuditService;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AuditLogController extends Controller
 {
-    public function index(Request $request)
+    public function __construct(private readonly AdminAuditService $audit) {}
+
+    public function index(FilterAuditLogRequest $request): View
     {
-        $query = AdminActivityLog::with('admin');
-        $this->scopeForUser($query, $request->user());
+        $user = $request->user();
+        $filters = $request->filters();
 
-        if ($request->filled('action')) {
-            $query->where('action', 'like', "%{$request->action}%");
-        }
+        $logs = AdminActivityLog::with('admin')
+            ->visibleTo($user)
+            ->filter($filters)
+            ->latest()
+            ->paginate(20)
+            ->withQueryString();
 
-        if ($request->filled('admin_id')) {
-            $query->where('admin_id', $request->admin_id);
-        }
-
-        $logs = $query->latest()->paginate(20)->withQueryString();
-
-        return view('main_page.admin-panel.audit.index', compact('logs'));
+        return view('main_page.admin-panel.audit.index', [
+            'logs' => $logs,
+            'filters' => $filters,
+            'actors' => $this->actorOptions($user),
+            'roleOptions' => $this->roleOptions($user),
+            'targetOptions' => AdminActivityLog::TARGET_LABELS,
+        ]);
     }
 
-    private function scopeForUser($query, User $user): void
+    public function export(FilterAuditLogRequest $request): StreamedResponse
     {
-        if ($user->isSuperAdmin()) {
-            $query->whereHas('admin', fn ($adminQuery) => $adminQuery
-                ->whereIn('role', ['super_admin', 'admin']));
+        $filters = $request->filters();
 
-            return;
-        }
+        $query = AdminActivityLog::with('admin')
+            ->visibleTo($request->user())
+            ->filter($filters)
+            ->latest();
 
-        if ($user->isAuditor()) {
-            $query->whereHas('admin', fn ($adminQuery) => $adminQuery
-                ->where('role', 'auditor'));
+        $this->audit->log(
+            'audit.exported',
+            'Audit log diekspor ke CSV.',
+            null,
+            [],
+            ['filters' => array_filter($filters), 'rows' => (clone $query)->count()]
+        );
 
-            return;
-        }
+        $fileName = 'audit-log-camar-'.now()->format('Ymd-His').'.csv';
 
-        $query->whereRaw('1 = 0');
+        return response()->streamDownload(function () use ($query) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM so Excel renders Indonesian characters correctly.
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, [
+                'Waktu', 'Pelaku', 'Email Pelaku', 'Role Pelaku', 'Tindakan', 'Target',
+                'Deskripsi', 'IP Address', 'User Agent',
+            ], ';');
+
+            $query->lazy(500)->each(function (AdminActivityLog $log) use ($handle) {
+                fputcsv($handle, array_map([$this, 'sanitizeCsvCell'], [
+                    $log->created_at?->format('Y-m-d H:i:s'),
+                    $log->admin?->name ?? 'Sistem',
+                    $log->admin?->email ?? '-',
+                    $log->admin?->role_label ?? '-',
+                    $log->action,
+                    $log->target_label,
+                    $log->description,
+                    $log->ip_address,
+                    $log->user_agent,
+                ]), ';');
+            });
+
+            fclose($handle);
+        }, $fileName, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Prevent spreadsheet formula injection from user-controlled text.
+     */
+    private function sanitizeCsvCell(mixed $value): string
+    {
+        $value = (string) ($value ?? '');
+
+        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function visibleRoles(User $user): array
+    {
+        return $user->isSuperAdmin() ? array_keys(FilterAuditLogRequest::ROLE_LABELS) : ['auditor'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function roleOptions(User $user): array
+    {
+        return array_intersect_key(FilterAuditLogRequest::ROLE_LABELS, array_flip($this->visibleRoles($user)));
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    private function actorOptions(User $user): Collection
+    {
+        return User::withTrashed()
+            ->whereIn('role', $this->visibleRoles($user))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'role', 'deleted_at']);
     }
 }

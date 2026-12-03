@@ -145,6 +145,11 @@
                                     <a href="{{ route('orders.show', $order) }}" class="btn-open-detail" style="display:inline-block; background: none; border: 1px solid var(--color-green); color: var(--color-green); padding: 5px 12px; border-radius: 20px; font-weight: 600; cursor: pointer; font-size: 0.8rem; transition: 0.2s; text-decoration: none;">
                                         <i class="fas fa-search-plus"></i> Detail
                                     </a>
+                                    @if($order->status === 'completed' && filled($order->certificate_number))
+                                        <a href="{{ route('buyer.certificates.show', $order) }}" class="btn-open-certificate" target="_blank" rel="noopener" aria-label="Lihat sertifikat {{ $order->certificate_number }}" style="display:inline-block; margin-top: 6px; background: var(--color-green); border: 1px solid var(--color-green); color: #fff; padding: 5px 12px; border-radius: 20px; font-weight: 600; font-size: 0.8rem; text-decoration: none;">
+                                            <i class="fas fa-certificate"></i> Sertifikat
+                                        </a>
+                                    @endif
                                 </td>
                             </tr>
                             @endforeach

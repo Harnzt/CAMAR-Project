@@ -4,15 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Services\BuyerDashboardService;
+use App\Services\CertificateDocumentService;
 use App\Services\ProjectRecommendationService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class BuyerDashboardController extends Controller
 {
     public function __construct(
         private readonly ProjectRecommendationService $recommendationService,
         private readonly BuyerDashboardService $dashboard,
+        private readonly CertificateDocumentService $certificates,
     ) {}
 
     public function index()
@@ -116,12 +121,19 @@ class BuyerDashboardController extends Controller
         return view('main_page.dashboard-buyer.transactions', compact('orders', 'stats'));
     }
 
-    public function certificate(Order $order)
+    public function certificate(Order $order): View
     {
         $this->authorize('viewCertificate', $order);
 
-        $order->load(['project', 'certificateIssuer', 'user']);
+        return view('main_page.dashboard-buyer.certificate', $this->certificates->viewData($order));
+    }
 
-        return view('main_page.dashboard-buyer.certificate', compact('order'));
+    public function downloadCertificate(Order $order): Response
+    {
+        $this->authorize('viewCertificate', $order);
+
+        return Pdf::loadView('main_page.dashboard-buyer.certificate-pdf', $this->certificates->viewData($order))
+            ->setPaper('a4', 'landscape')
+            ->download($this->certificates->pdfFileName($order));
     }
 }

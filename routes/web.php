@@ -12,6 +12,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BuyerDashboardController;
 use App\Http\Controllers\CalculatorController;
 use App\Http\Controllers\CartController;
+use App\Http\Controllers\CertificateVerificationController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\OrderController;
@@ -49,6 +50,12 @@ Route::get('/edukasi', [LandingController::class, 'Education'])->name('edukasi')
 // About Page
 Route::get('/tentang', [LandingController::class, 'AboutUs'])->name('about');
 
+// Verifikasi keaslian sertifikat (tujuan kode QR pada sertifikat)
+Route::get('/verifikasi-sertifikat/{certificateNumber?}', [CertificateVerificationController::class, 'show'])
+    ->where('certificateNumber', '[A-Za-z0-9\-]+')
+    ->middleware('throttle:60,1')
+    ->name('certificates.verify');
+
 // Projects Page
 Route::get('/proyek', [ProjectController::class, 'index'])->name('projects.index');
 Route::get('/projects/{id}', [ProjectController::class, 'show'])->name('projects.show');
@@ -83,6 +90,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/buyer/certificates/{order}', [BuyerDashboardController::class, 'certificate'])
         ->middleware('role:buyer')
         ->name('buyer.certificates.show');
+    Route::get('/buyer/certificates/{order}/pdf', [BuyerDashboardController::class, 'downloadCertificate'])
+        ->middleware('role:buyer')
+        ->name('buyer.certificates.download');
 
     // Simpan Perhitungan
     Route::post('/calculator/store', [CalculatorController::class, 'store'])->middleware('role:buyer');
@@ -94,13 +104,15 @@ Route::middleware('auth')->group(function () {
         ->name('recommendation.preferences.update');
     // Order (khusus buyer)
     Route::middleware('role:buyer')->group(function () {
-        Route::post('/orders/store', [OrderController::class, 'store'])->name('orders.store');
-        Route::post('/orders/confirm', [OrderController::class, 'confirm'])->name('orders.confirm');
+        Route::post('/orders/store', [OrderController::class, 'store'])->middleware('buyer.verified')->name('orders.store');
+        Route::post('/orders/confirm', [OrderController::class, 'confirm'])->middleware('buyer.verified')->name('orders.confirm');
         Route::post('/orders/checkout/confirm', [OrderController::class, 'confirm'])
+            ->middleware('buyer.verified')
             ->name('orders.checkout.confirm.submit');
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/checkout/confirm', [OrderController::class, 'checkoutConfirm'])
+            ->middleware('buyer.verified')
             ->name('orders.checkout.confirm');
         Route::get('/orders/success/multi', [OrderController::class, 'successMulti'])
             ->name('orders.success.multi');
@@ -134,11 +146,16 @@ Route::middleware(['auth', 'role:admin,auditor,super_admin'])
                 ->name('users.status');
         });
 
-        Route::middleware('permission:documents.verify')->group(function () {
-            Route::patch('/documents/{document}', [UserVerificationController::class, 'updateDocument'])
-                ->name('documents.update');
+        Route::patch('/documents/{document}', [UserVerificationController::class, 'updateDocument'])
+            ->middleware('permission:documents.verify')
+            ->name('documents.update');
+
+        // Akses per jenis dokumen (akun vs proyek) diperiksa lagi di controller.
+        Route::middleware('permission:documents.verify|users.verify|projects.verify')->group(function () {
             Route::get('/documents/{document}/download', [UserVerificationController::class, 'download'])
                 ->name('documents.download');
+            Route::get('/documents/{document}/preview', [UserVerificationController::class, 'preview'])
+                ->name('documents.preview');
         });
 
         Route::middleware('permission:projects.verify')->group(function () {
@@ -151,18 +168,18 @@ Route::middleware(['auth', 'role:admin,auditor,super_admin'])
                 Route::delete('/projects/{project}', [ProjectManagementController::class, 'destroy'])->name('projects.destroy');
             });
             Route::get('/projects/{project}', [ProjectVerificationController::class, 'show'])->name('projects.show');
+            // Auditor memutuskan proyek boleh tayang; admin tidak menyetujui proyeknya sendiri.
             Route::patch('/projects/{project}', [ProjectVerificationController::class, 'update'])
+                ->middleware('role:auditor,super_admin')
                 ->name('projects.update');
         });
 
-        Route::middleware('permission:transactions.manage|certificates.issue')->group(function () {
-            Route::get('/transactions', [TransactionManagementController::class, 'index'])
-                ->name('transactions.index');
-            Route::patch('/transactions/{order}', [TransactionManagementController::class, 'update'])
-                ->name('transactions.update');
-        });
+        // Read-only: status pembayaran dari Midtrans, sertifikat terbit otomatis oleh sistem.
+        Route::get('/transactions', [TransactionManagementController::class, 'index'])
+            ->middleware('permission:transactions.view')
+            ->name('transactions.index');
 
-        Route::middleware(['role:super_admin', 'permission:admins.manage'])->group(function () {
+        Route::middleware(['role:admin,super_admin', 'permission:admins.manage'])->group(function () {
             Route::get('/administrators', [AdminManagementController::class, 'index'])
                 ->name('admins.index');
             Route::post('/administrators', [AdminManagementController::class, 'store'])
@@ -185,9 +202,10 @@ Route::middleware(['auth', 'role:admin,auditor,super_admin'])
                 ->name('roles.update');
         });
 
-        Route::get('/audit-logs', [AuditLogController::class, 'index'])
-            ->middleware('permission:audit.view')
-            ->name('audit.index');
+        Route::middleware('permission:audit.view')->group(function () {
+            Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit.index');
+            Route::get('/audit-logs/export', [AuditLogController::class, 'export'])->name('audit.export');
+        });
     });
 
 Route::post('/chatbot/send', [ChatbotController::class, 'send'])

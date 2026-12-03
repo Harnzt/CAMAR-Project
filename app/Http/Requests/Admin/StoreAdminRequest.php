@@ -21,7 +21,7 @@ class StoreAdminRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in(['admin', 'auditor'])],
+            'role' => ['required', Rule::in($this->user()?->manageableAdministratorRoles() ?? [])],
             'password' => ['required', Password::min(8)],
         ];
     }

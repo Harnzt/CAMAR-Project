@@ -6,11 +6,15 @@ use App\Http\Requests\Order\ConfirmOrderRequest;
 use App\Http\Requests\Order\StoreOrderRequest;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\CertificateService;
+use App\Services\MidtransStatusService;
 use App\Services\OrderService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
 class OrderController extends Controller
@@ -253,7 +257,7 @@ class OrderController extends Controller
     /* ═══════════════════════════════════════════════════════════
      |  MIDTRANS WEBHOOK — Mengubah status pesanan otomatis
      ═══════════════════════════════════════════════════════════ */
-    public function midtransNotification(Request $request)
+    public function midtransNotification(Request $request, CertificateService $certificates)
     {
         $payload = $request->all();
         $orderIdWebhook = $payload['order_id'] ?? null;
@@ -309,15 +313,15 @@ class OrderController extends Controller
         }
 
         foreach ($ordersQuery->get() as $order) {
-            $this->applyMidtransStatus($order, $targetStatus, $payload['payment_type'] ?? null);
+            $this->applyMidtransStatus($order, $targetStatus, $payload['payment_type'] ?? null, $certificates);
         }
 
         return response()->json(['message' => 'OK']);
     }
 
-    private function applyMidtransStatus(Order $order, string $targetStatus, ?string $paymentMethod = null): void
+    private function applyMidtransStatus(Order $order, string $targetStatus, ?string $paymentMethod, CertificateService $certificates): void
     {
-        DB::transaction(function () use ($order, $targetStatus, $paymentMethod): void {
+        DB::transaction(function () use ($order, $targetStatus, $paymentMethod, $certificates): void {
             /** @var Order|null $lockedOrder */
             $lockedOrder = Order::query()->lockForUpdate()->find($order->id);
 
@@ -326,15 +330,18 @@ class OrderController extends Controller
             }
 
             if ($targetStatus === 'paid') {
-                if ($lockedOrder->status !== 'pending') {
-                    return;
+                if ($lockedOrder->status === 'pending') {
+                    $lockedOrder->update([
+                        'status' => 'paid',
+                        'status_updated_at' => now(),
+                        'payment_method' => $paymentMethod ?: $lockedOrder->payment_method,
+                    ]);
                 }
 
-                $lockedOrder->update([
-                    'status' => 'paid',
-                    'status_updated_at' => now(),
-                    'payment_method' => $paymentMethod ?: $lockedOrder->payment_method,
-                ]);
+                // midtransFinish bisa menandai order 'paid' lebih dulu; webhook tetap menerbitkan sertifikatnya.
+                if ($lockedOrder->status === 'paid') {
+                    $this->issueCertificate($lockedOrder, $certificates);
+                }
 
                 return;
             }
@@ -362,10 +369,57 @@ class OrderController extends Controller
         });
     }
 
+    /**
+     * Redirect finish dari browser belum membuktikan pembayaran. Status dicek
+     * langsung ke Midtrans; bila sudah lunas, order diproses lewat jalur yang
+     * sama dengan webhook sehingga sertifikat terbit tanpa menunggu webhook.
+     * Snap memakai order_number order pertama sebagai order_id Midtrans.
+     *
+     * @param  Collection<int, Order>  $orders
+     */
+    private function confirmPaymentWithMidtrans(Collection $orders, MidtransStatusService $midtransStatus, CertificateService $certificates): void
+    {
+        $awaitingCertificate = $orders->filter(
+            fn (Order $order) => in_array($order->status, ['pending', 'paid'], true) && blank($order->certificate_number)
+        );
+
+        if ($awaitingCertificate->isEmpty()) {
+            return;
+        }
+
+        $status = $midtransStatus->transactionStatus($orders->first()->order_number);
+
+        if (! $midtransStatus->isPaid($status)) {
+            return;
+        }
+
+        foreach ($awaitingCertificate as $order) {
+            $this->applyMidtransStatus($order, 'paid', $status['payment_type'] ?? null, $certificates);
+        }
+    }
+
+    private function issueCertificate(Order $order, CertificateService $certificates): void
+    {
+        $order->load('project');
+
+        if ($certificates->canIssueFor($order)) {
+            $certificates->issueFor($order);
+
+            return;
+        }
+
+        Log::warning('Sertifikat tidak diterbitkan otomatis karena proyek belum approved.', [
+            'order_id' => $order->id,
+            'order_number' => $order->order_number,
+            'project_id' => $order->project_id,
+            'verification_status' => $order->project?->verification_status,
+        ]);
+    }
+
     /* ═══════════════════════════════════════════════════════════
      |  REDIRECT CALLBACKS FROM POPUP MIDTRANS
      ═══════════════════════════════════════════════════════════ */
-    public function midtransFinish(Request $request)
+    public function midtransFinish(Request $request, MidtransStatusService $midtransStatus, CertificateService $certificates)
     {
         $ids = session()->get('pending_transaction_ids', []);
 
@@ -408,6 +462,8 @@ class OrderController extends Controller
 
             return redirect()->route('orders.index')->with('error', 'Gagal menyelesaikan pembayaran.');
         }
+
+        $this->confirmPaymentWithMidtrans($orders, $midtransStatus, $certificates);
 
         session()->forget(['pending_transaction_ids', 'midtrans_snap_token']);
 

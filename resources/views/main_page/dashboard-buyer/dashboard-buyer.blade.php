@@ -396,6 +396,9 @@
                     <h2 class="panel-title">
                         <i class="fas fa-certificate"></i> Sertifikat Digital
                     </h2>
+                    @if(($certificateOrders ?? collect())->isNotEmpty())
+                        <a href="{{ route('buyer.transactions', ['status' => 'completed']) }}" class="panel-link">Lihat semua sertifikat →</a>
+                    @endif
                 </div>
                 <div class="panel-body">
                     @php $completedTrx = $certificateOrders ?? $transactions->where('status', 'completed'); @endphp
@@ -413,9 +416,14 @@
                                     <span class="cert-detail">{{ $trx->offset_ton }} ton CO₂ · {{ $trx->project->name ?? '-' }}</span>
                                     <span class="cert-number">{{ $trx->certificate_number }}</span>
                                 </div>
-                                <a class="cert-download" href="{{ route('buyer.certificates.show', $trx) }}" target="_blank" rel="noopener">
-                                    <i class="fas fa-download"></i> Unduh
-                                </a>
+                                <div class="cert-actions">
+                                    <a class="cert-download" href="{{ route('buyer.certificates.show', $trx) }}" target="_blank" rel="noopener">
+                                        <i class="fas fa-eye"></i> Lihat
+                                    </a>
+                                    <a class="cert-download" href="{{ route('buyer.certificates.download', $trx) }}">
+                                        <i class="fas fa-file-pdf"></i> PDF
+                                    </a>
+                                </div>
                             </div>
                             @endforeach
                         </div>

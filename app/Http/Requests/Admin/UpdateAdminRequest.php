@@ -24,7 +24,7 @@ class UpdateAdminRequest extends FormRequest
                 'email',
                 Rule::unique('users', 'email')->ignore($this->route('admin')?->id),
             ],
-            'role' => ['required', Rule::in(['admin', 'auditor'])],
+            'role' => ['required', Rule::in($this->user()?->manageableAdministratorRoles() ?? [])],
         ];
     }
 }

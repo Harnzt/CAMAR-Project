@@ -13,11 +13,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->appendToGroup('web', \App\Http\Middleware\EnsureAccountIsActive::class);
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureRole::class,
             'permission' => \App\Http\Middleware\EnsurePermission::class,
+            'buyer.verified' => \App\Http\Middleware\EnsureBuyerIsVerified::class,
         ]);
-        
+
         // Pengecualian CSRF untuk webhook Midtrans
         $middleware->validateCsrfTokens(except: [
             'orders/midtrans/notification',

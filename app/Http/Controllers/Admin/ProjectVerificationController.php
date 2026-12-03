@@ -75,7 +75,7 @@ class ProjectVerificationController extends Controller
         $validated = $request->validated();
 
         if (in_array($validated['verification_status'], ['rejected', 'revision_required'], true)
-            && blank($validated['notes'])) {
+            && blank($validated['notes'] ?? null)) {
             return back()->withErrors(['notes' => 'Alasan wajib diisi untuk penolakan atau permintaan revisi.']);
         }
 
@@ -89,9 +89,9 @@ class ProjectVerificationController extends Controller
             'reviewed_by' => auth()->id(),
             'reviewed_at' => now(),
             'rejection_reason' => $validated['verification_status'] === 'rejected'
-                ? $validated['notes']
+                ? $validated['notes'] ?? null
                 : null,
-            'admin_notes' => $validated['notes'],
+            'admin_notes' => $validated['notes'] ?? null,
         ]);
 
         $this->audit->log(

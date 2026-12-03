@@ -38,8 +38,8 @@ test('buyer cannot access admin dashboard', function () {
         ->assertForbidden();
 });
 
-test('auditor can access dashboard and review a document', function () {
-    $auditor = createAdministrativeUser('auditor');
+test('admin can access dashboard and review an account document', function () {
+    $reviewer = createAdministrativeUser('admin');
     $buyer = User::create([
         'name' => 'Buyer Review',
         'email' => 'buyer-review@example.test',
@@ -55,11 +55,11 @@ test('auditor can access dashboard and review a document', function () {
         'status' => 'pending',
     ]);
 
-    $this->actingAs($auditor)
+    $this->actingAs($reviewer)
         ->get(route('admin.dashboard'))
         ->assertOk();
 
-    $this->actingAs($auditor)
+    $this->actingAs($reviewer)
         ->patch(route('admin.documents.update', $document), [
             'status' => 'approved',
             'notes' => 'Dokumen valid.',
@@ -68,12 +68,12 @@ test('auditor can access dashboard and review a document', function () {
 
     expect($document->fresh()->status)->toBe('approved')
         ->and($buyer->fresh()->status)->toBe('verified')
-        ->and($buyer->fresh()->verified_by)->toBe($auditor->id)
+        ->and($buyer->fresh()->verified_by)->toBe($reviewer->id)
         ->and(AdminActivityLog::where('action', 'document.reviewed')->exists())->toBeTrue();
 });
 
 test('company account status follows rejected document review', function () {
-    $auditor = createAdministrativeUser('auditor');
+    $reviewer = createAdministrativeUser('admin');
     $companyUser = User::create([
         'name' => 'Company Review',
         'email' => 'company-review@example.test',
@@ -89,7 +89,7 @@ test('company account status follows rejected document review', function () {
         'status' => 'pending',
     ]);
 
-    $this->actingAs($auditor)
+    $this->actingAs($reviewer)
         ->patch(route('admin.documents.update', $document), [
             'status' => 'rejected',
             'notes' => 'Nomor dokumen tidak sesuai.',
@@ -103,8 +103,8 @@ test('company account status follows rejected document review', function () {
         ->and($companyUser->rejection_reason)->toBe('Nomor dokumen tidak sesuai.');
 });
 
-test('auditor can decide account verification from the admin decision panel', function () {
-    $auditor = createAdministrativeUser('auditor');
+test('admin decides account verification and auditor no longer can', function () {
+    $reviewer = createAdministrativeUser('admin');
     $buyer = User::create([
         'name' => 'Buyer Decision',
         'email' => 'buyer-decision@example.test',
@@ -120,7 +120,14 @@ test('auditor can decide account verification from the admin decision panel', fu
         'status' => 'pending',
     ]);
 
-    $this->actingAs($auditor)
+    $this->actingAs(createAdministrativeUser('auditor'))
+        ->patch(route('admin.users.status', $buyer), [
+            'status' => 'verified',
+            'reason' => 'Data dan dokumen sesuai.',
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($reviewer)
         ->patch(route('admin.users.status', $buyer), [
             'status' => 'verified',
             'reason' => 'Data dan dokumen sesuai.',
@@ -131,13 +138,13 @@ test('auditor can decide account verification from the admin decision panel', fu
     $document->refresh();
 
     expect($buyer->status)->toBe('verified')
-        ->and($buyer->verified_by)->toBe($auditor->id)
+        ->and($buyer->verified_by)->toBe($reviewer->id)
         ->and($document->status)->toBe('approved')
-        ->and($document->reviewed_by)->toBe($auditor->id);
+        ->and($document->reviewed_by)->toBe($reviewer->id);
 });
 
 test('user verification detail shows documents as read only and decision form separately', function () {
-    $auditor = createAdministrativeUser('auditor');
+    $reviewer = createAdministrativeUser('admin');
     $buyer = User::create([
         'name' => 'Buyer Readonly',
         'email' => 'buyer-readonly@example.test',
@@ -153,7 +160,7 @@ test('user verification detail shows documents as read only and decision form se
         'status' => 'pending',
     ]);
 
-    $this->actingAs($auditor)
+    $this->actingAs($reviewer)
         ->get(route('admin.users.show', $buyer))
         ->assertOk()
         ->assertSee('Informasi Pengguna')
@@ -201,10 +208,71 @@ test('auditor can see project documents on project review page', function () {
         ->assertSee('certificate.pdf');
 });
 
-test('regular admin cannot manage administrator accounts', function () {
+test('regular admin manages auditors only, not other admins', function () {
     $admin = createAdministrativeUser('admin');
+    $auditor = createAdministrativeUser('auditor');
+    $otherAdmin = User::create([
+        'name' => 'Admin Lain',
+        'email' => 'admin-lain@example.test',
+        'password' => 'password',
+        'role' => 'admin',
+        'account_category' => 'personal',
+        'status' => 'verified',
+    ]);
 
     $this->actingAs($admin)
+        ->get(route('admin.admins.index'))
+        ->assertOk()
+        ->assertSee('Kelola Auditor')
+        ->assertSee($auditor->email)
+        ->assertDontSee('admin-lain@example.test');
+
+    $this->actingAs($admin)
+        ->patch(route('admin.admins.status', $otherAdmin), ['status' => 'suspended'])
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->post(route('admin.admins.store'), [
+            'name' => 'Admin Selundupan',
+            'email' => 'admin-selundupan@example.test',
+            'role' => 'admin',
+            'password' => 'Password123!',
+        ])
+        ->assertSessionHasErrors('role');
+
+    $this->actingAs($admin)
+        ->post(route('admin.admins.store'), [
+            'name' => 'Auditor Baru',
+            'email' => 'auditor-baru@example.test',
+            'role' => 'auditor',
+            'password' => 'Password123!',
+        ])
+        ->assertRedirect();
+
+    expect($otherAdmin->fresh()->status)->toBe('verified')
+        ->and(User::where('email', 'admin-selundupan@example.test')->exists())->toBeFalse()
+        ->and(User::where('email', 'auditor-baru@example.test')->value('role'))->toBe('auditor');
+});
+
+test('super admin manages admins only, not auditors', function () {
+    $superAdmin = createAdministrativeUser('super_admin');
+    $auditor = createAdministrativeUser('auditor');
+
+    $this->actingAs($superAdmin)
+        ->get(route('admin.admins.index'))
+        ->assertOk()
+        ->assertSee('Kelola Admin')
+        ->assertDontSee($auditor->email);
+
+    $this->actingAs($superAdmin)
+        ->patch(route('admin.admins.status', $auditor), ['status' => 'suspended'])
+        ->assertNotFound();
+
+    expect($auditor->fresh()->status)->toBe('verified');
+});
+
+test('auditor cannot manage administrator accounts', function () {
+    $this->actingAs(createAdministrativeUser('auditor'))
         ->get(route('admin.admins.index'))
         ->assertForbidden();
 });
@@ -299,7 +367,7 @@ test('super admin receives management permissions', function () {
     $superAdmin = createAdministrativeUser('super_admin');
 
     expect($superAdmin->hasPermission('permissions.manage'))->toBeTrue()
-        ->and($superAdmin->hasPermission('transactions.manage'))->toBeTrue();
+        ->and($superAdmin->hasPermission('transactions.view'))->toBeTrue();
 });
 
 test('super admin can access role permission management', function () {
@@ -318,16 +386,20 @@ test('regular admin cannot access role permission management', function () {
         ->assertForbidden();
 });
 
-test('administrator management link is only shown to super admin', function () {
-    $superAdmin = createAdministrativeUser('super_admin');
-    $admin = createAdministrativeUser('admin');
-
-    $this->actingAs($superAdmin)
+test('account management link follows the administrator hierarchy', function () {
+    $this->actingAs(createAdministrativeUser('super_admin'))
         ->get(route('admin.dashboard'))
         ->assertOk()
-        ->assertSee(route('admin.admins.index'), false);
+        ->assertSee(route('admin.admins.index'), false)
+        ->assertSee('Kelola Admin');
 
-    $this->actingAs($admin)
+    $this->actingAs(createAdministrativeUser('admin'))
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertSee(route('admin.admins.index'), false)
+        ->assertSee('Kelola Auditor');
+
+    $this->actingAs(createAdministrativeUser('auditor'))
         ->get(route('admin.dashboard'))
         ->assertOk()
         ->assertDontSee(route('admin.admins.index'), false);

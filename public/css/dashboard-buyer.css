@@ -1119,6 +1119,23 @@
     transform: translateY(-1px);
 }
 
+.cert-download:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+}
+
+.cert-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+.cert-actions .cert-download {
+    text-decoration: none;
+    justify-content: center;
+}
+
 /* Placeholder sertifikat */
 .cert-placeholder {
     width: 170px;

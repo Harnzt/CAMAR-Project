@@ -25,10 +25,4 @@ class OrderPolicy
 
         return true;
     }
-
-    public function updateStatus(User $user, Order $order): bool
-    {
-        return $user->hasPermission('transactions.manage')
-            || $user->hasPermission('certificates.issue');
-    }
 }

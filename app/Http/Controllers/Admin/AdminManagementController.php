@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateAdminPasswordRequest;
 use App\Http\Requests\Admin\UpdateAdminRequest;
 use App\Http\Requests\Admin\UpdateAdminStatusRequest;
 use App\Models\User;
+use App\Services\AccountSessionService;
 use App\Services\AdminAuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,10 @@ use Illuminate\Support\Facades\Hash;
 
 class AdminManagementController extends Controller
 {
-    public function __construct(private readonly AdminAuditService $audit) {}
+    public function __construct(
+        private readonly AdminAuditService $audit,
+        private readonly AccountSessionService $sessions,
+    ) {}
 
     public function index(Request $request)
     {
@@ -102,9 +106,13 @@ class AdminManagementController extends Controller
             'status' => $validated['status'],
             'suspended_at' => $validated['status'] === 'suspended' ? now() : null,
             'suspension_reason' => $validated['status'] === 'suspended'
-                ? 'Dinonaktifkan oleh super admin.'
+                ? 'Dinonaktifkan oleh '.$request->user()->role_label.' '.$request->user()->name.'.'
                 : null,
         ]);
+
+        if ($validated['status'] === 'suspended') {
+            $this->sessions->terminate($admin);
+        }
 
         $this->audit->log(
             'admin.status.updated',
@@ -124,6 +132,7 @@ class AdminManagementController extends Controller
         $validated = $request->validated();
 
         $admin->update(['password' => Hash::make($validated['password'])]);
+        $this->sessions->terminate($admin);
 
         $this->audit->log(
             'admin.password.updated',
@@ -172,17 +181,18 @@ class AdminManagementController extends Controller
             $admin,
             $snapshot
         );
+        $this->sessions->terminate($admin);
         $admin->delete();
 
         return back()->with('success', 'Akun administrator berhasil dihapus.');
     }
 
+    /**
+     * @return list<string>
+     */
     private function manageableRoles(): array
     {
-        return match (auth()->user()?->role) {
-            'super_admin' => ['admin', 'auditor'],
-            default => [],
-        };
+        return auth()->user()?->manageableAdministratorRoles() ?? [];
     }
 
     private function managedRoleOptions(): array
@@ -198,7 +208,7 @@ class AdminManagementController extends Controller
 
     private function managedAccountLabel(): string
     {
-        return 'Admin & Auditor';
+        return auth()->user()?->isSuperAdmin() ? 'Admin' : 'Auditor';
     }
 
     private function deviceLabel(?string $userAgent): string

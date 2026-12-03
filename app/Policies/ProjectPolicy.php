@@ -8,11 +8,11 @@ class ProjectPolicy
 {
     public function manage(User $user): bool
     {
-        return $user->isAdmin() || $user->isSuperAdmin();
+        return $user->canManageProjects();
     }
 
     public function verify(User $user): bool
     {
-        return $user->hasPermission('projects.verify');
+        return $user->canReviewProjects();
     }
 }

@@ -1,0 +1,203 @@
+.cv-page {
+    padding: 140px 16px 80px;
+    background: linear-gradient(180deg, var(--color-mint, #ddf4e7) 0%, #f7fbf8 320px);
+    min-height: 70vh;
+    font-family: var(--font-body, 'Ubuntu', sans-serif);
+    color: var(--text-dark, #1e3a28);
+}
+
+.cv-container {
+    max-width: 760px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.cv-header h1 {
+    margin: 0 0 8px;
+    font: 800 clamp(1.75rem, 4vw, 2.25rem) var(--font-title, 'Manrope', sans-serif);
+    color: var(--color-navy, #124170);
+}
+
+.cv-header p {
+    margin: 0;
+    max-width: 60ch;
+    line-height: 1.6;
+    color: #44605a;
+}
+
+.cv-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 20px;
+    border: 1px solid #cfe5d8;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.cv-form label {
+    font-weight: 700;
+    font-size: 0.9rem;
+}
+
+.cv-form-row {
+    display: flex;
+    gap: 8px;
+}
+
+.cv-form input {
+    flex: 1;
+    min-width: 0;
+    min-height: 46px;
+    padding: 0 14px;
+    border: 1px solid #b9d3c3;
+    border-radius: 10px;
+    font: 500 1rem ui-monospace, Consolas, monospace;
+    text-transform: uppercase;
+    color: inherit;
+}
+
+.cv-form input:focus-visible {
+    outline: 2px solid var(--color-teal, #26667f);
+    outline-offset: 1px;
+    border-color: var(--color-teal, #26667f);
+}
+
+.cv-form input[aria-invalid="true"] {
+    border-color: #b42318;
+}
+
+.cv-form button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--color-teal, #26667f);
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.cv-form button:hover {
+    background: var(--color-navy, #124170);
+}
+
+.cv-form button:focus-visible {
+    outline: 2px solid var(--color-navy, #124170);
+    outline-offset: 2px;
+}
+
+.cv-error {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #b42318;
+}
+
+.cv-result {
+    padding: 24px;
+    border-radius: 14px;
+    border: 1px solid #cfe5d8;
+    border-top-width: 6px;
+    background: #fff;
+}
+
+.cv-result-valid {
+    border-top-color: #1d7a4b;
+}
+
+.cv-result-revoked {
+    border-top-color: #b42318;
+}
+
+.cv-result-missing {
+    border-top-color: #8a5a00;
+}
+
+.cv-status {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+
+.cv-status i {
+    font-size: 1.75rem;
+    margin-top: 2px;
+}
+
+.cv-result-valid .cv-status i {
+    color: #1d7a4b;
+}
+
+.cv-result-revoked .cv-status i {
+    color: #b42318;
+}
+
+.cv-result-missing .cv-status i {
+    color: #8a5a00;
+}
+
+.cv-status strong {
+    display: block;
+    font: 800 1.25rem var(--font-title, 'Manrope', sans-serif);
+}
+
+.cv-status span {
+    display: block;
+    margin-top: 4px;
+    line-height: 1.55;
+    color: #44605a;
+}
+
+.cv-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+    margin: 20px 0 0;
+}
+
+.cv-details div {
+    padding: 12px 0;
+    border-bottom: 1px solid #e3efe7;
+}
+
+.cv-details dt {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #5a7469;
+}
+
+.cv-details dd {
+    margin: 4px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.cv-result code,
+.cv-details code {
+    font-family: ui-monospace, Consolas, monospace;
+    color: var(--color-navy, #124170);
+}
+
+.cv-note {
+    margin: 16px 0 0;
+    font-size: 0.85rem;
+    color: #5a7469;
+}
+
+@media (max-width: 600px) {
+    .cv-page {
+        padding-top: 110px;
+    }
+
+    .cv-form-row {
+        flex-direction: column;
+    }
+
+    .cv-details {
+        grid-template-columns: 1fr;
+    }
+}

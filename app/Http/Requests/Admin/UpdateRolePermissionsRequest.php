@@ -3,12 +3,18 @@
 namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class UpdateRolePermissionsRequest extends FormRequest
 {
+    /**
+     * Uses Gate::authorize so RolePolicy can answer 404 for non-administrator roles.
+     */
     public function authorize(): bool
     {
-        return $this->user()?->can('update', $this->route('role')) ?? false;
+        Gate::forUser($this->user())->authorize('update', $this->route('role'));
+
+        return true;
     }
 
     /**

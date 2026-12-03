@@ -1,7 +1,7 @@
 @extends('main_page.admin-panel.layout')
 
-@section('title', 'Transaksi & Sertifikat')
-@section('page-title', 'Transaksi & Penerbitan Sertifikat')
+@section('title', 'Transaksi')
+@section('page-title', 'Transaksi')
 
 @section('content')
 <section class="panel">
@@ -11,20 +11,30 @@
             'paid' => 'Pembayaran Berhasil',
             'verified' => 'Diverifikasi Auditor',
             'completed' => 'Sertifikat Terbit',
+            'failed' => 'Pembayaran Gagal',
             'cancelled' => 'Dibatalkan',
             'refunded' => 'Dikembalikan',
-            'failed' => 'Gagal',
         ];
     @endphp
 
+    <div class="alert alert-info">
+        Mode pemantauan. Status pembayaran diperbarui otomatis oleh Midtrans, dan sertifikat diterbitkan otomatis oleh sistem setelah pembayaran terkonfirmasi untuk proyek yang sudah disetujui.
+    </div>
+
     <form method="GET" class="filter-bar">
-        <input type="search" name="search" value="{{ request('search') }}" placeholder="Nomor order, pembeli, atau proyek">
-        <select name="status">
-            <option value="">Semua status</option>
-            @foreach($statusLabels as $status => $label)
-                <option value="{{ $status }}" @selected(request('status') === $status)>{{ $label }}</option>
-            @endforeach
-        </select>
+        <label class="filter-field filter-field-grow">
+            <span>Cari</span>
+            <input type="search" name="search" value="{{ request('search') }}" placeholder="Nomor order, nama pembeli, atau proyek">
+        </label>
+        <label class="filter-field">
+            <span>Status</span>
+            <select name="status">
+                <option value="">Semua status</option>
+                @foreach($statusLabels as $status => $label)
+                    <option value="{{ $status }}" @selected(request('status') === $status)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
         <button class="btn btn-primary">Terapkan</button>
     </form>
 
@@ -35,9 +45,8 @@
                     <th>Order & Tanggal</th>
                     <th>Proyek</th>
                     <th>Pembeli</th>
-                    <th>Detail & Total</th>
-                    <th>Status Aktual</th>
-                    <th>Aksi & Pembaruan Status</th>
+                    <th>Jumlah & Total</th>
+                    <th>Status</th>
                 </tr>
             </thead>
             <tbody>
@@ -60,49 +69,28 @@
                             <small>Rp {{ number_format($order->total_price, 0, ',', '.') }}</small>
                         </td>
                         <td>
-                            <span class="status {{ $order->status }}">{{ $order->status }}</span>
-                            <small>{{ $statusLabels[$order->status] ?? ucfirst($order->status) }}</small>
+                            <span class="status {{ $order->status }}">{{ $statusLabels[$order->status] ?? ucfirst($order->status) }}</span>
                             @if($order->statusUpdater)
                                 <small>Oleh: {{ $order->statusUpdater->name }}</small>
                             @endif
                             @if($order->certificate_number)
                                 <small>Sertifikat: {{ $order->certificate_number }}</small>
-                            @endif
-                            @if($order->certificateIssuer)
-                                <small>Diterbitkan oleh: {{ $order->certificateIssuer->name }}</small>
-                            @endif
-                        </td>
-                        <td>
-                            @php
-                                $statusOptions = [];
-
-                                foreach ($order->allowed_statuses ?? [$order->status] as $status) {
-                                    $statusOptions[$status] = $statusLabels[$status] ?? ucfirst($status);
-                                }
-
-                                $canSubmit = count($statusOptions) > 1;
-                            @endphp
-
-                            @if($canSubmit)
-                                <form method="POST" action="{{ route('admin.transactions.update', $order) }}" class="table-form-inline">
-                                    @csrf @method('PATCH')
-                                    <select name="status">
-                                        @foreach($statusOptions as $status => $label)
-                                            <option value="{{ $status }}" @selected($order->status === $status)>{{ $label }}</option>
-                                        @endforeach
-                                    </select>
-                                    <input type="text" name="admin_notes" value="{{ $order->admin_notes }}" placeholder="Catatan verifikasi atau penerbitan...">
-                                    <button type="submit" class="btn btn-primary btn-sm">Perbarui</button>
-                                </form>
-                            @else
-                                <small>Tidak ada aksi yang tersedia untuk status ini.</small>
+                                <small>Diterbitkan oleh: {{ $order->certificate_issuer_name }}</small>
+                            @elseif(in_array($order->status, ['paid', 'verified'], true))
+                                <small>Sertifikat belum terbit.</small>
                             @endif
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6">
-                            <div class="empty-state">Tidak ada transaksi yang sesuai filter.</div>
+                        <td colspan="5">
+                            <div class="empty-state">
+                                @if(request()->filled('search') || request()->filled('status'))
+                                    Tidak ada transaksi yang cocok dengan filter ini. <a href="{{ route('admin.transactions.index') }}">Reset filter</a>.
+                                @else
+                                    Belum ada transaksi. Pesanan pembeli akan muncul di sini setelah checkout.
+                                @endif
+                            </div>
                         </td>
                     </tr>
                 @endforelse
